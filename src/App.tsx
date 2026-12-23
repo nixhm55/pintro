@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Header } from './components/Header'
+import { Toast, type ToastMessage } from './components/Toast'
+import { WallpaperDetail } from './components/WallpaperDetail'
+import { WallpaperGrid } from './components/WallpaperGrid'
+import {
+  INITIAL_LAYOUT_CONFIG,
+  sortWallpapersByOrder,
+  WALLPAPERS,
+  type WallpaperItem,
+} from './data/wallpapers'
+import { downloadWallpaper, shareWallpaper } from './utils/wallpaperActions'
+
+const SAVED_STORAGE_KEY = 'pintro:saved-wallpapers'
+const IS_DEV = import.meta.env.DEV
+
+function readInitialSavedIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set()
+  try {
+    const raw = window.localStorage.getItem(SAVED_STORAGE_KEY)
+    if (!raw) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((item): item is string => typeof item === 'string'))
+    }
+  } catch {
+    // Ignore storage read failures
+  }
+  return new Set()
+}
+
+function getSlugFromUrl(): string | null {
+  if (typeof window === 'undefined') return null
+  const params = new URLSearchParams(window.location.search)
+  const slug = params.get('w')
+  return slug && slug.trim().length > 0 ? slug.trim() : null
+}
+
+function setSlugInUrl(slug: string | null, replace = false): void {
+  const url = new URL(window.location.href)
+  if (slug) {
+    url.searchParams.set('w', slug)
+  } else {
+    url.searchParams.delete('w')
+  }
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`
+  if (replace) {
+    window.history.replaceState({ slug }, '', nextUrl)
+  } else {
+    window.history.pushState({ slug }, '', nextUrl)
+  }
+}
+
+async function persistLayoutConfig(order: readonly string[], locked: boolean): Promise<boolean> {
+  if (!IS_DEV) return false
+  try {
+    const response = await fetch('/__pintro/fix-layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order, locked }),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+export function App() {
+  const [searchQuery, setSearchQuery] = useState<string>('')
+  const [activeTag, setActiveTag] = useState<string>('All')
+  const [activeSlug, setActiveSlug] = useState<string | null>(() => getSlugFromUrl())
+  const [savedIds, setSavedIds] = useState<Set<string>>(() => readInitialSavedIds())
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set())
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [order, setOrder] = useState<string[]>(() => WALLPAPERS.map((item) => item.id))
+  const [isLocked, setIsLocked] = useState<boolean>(() =>
+    IS_DEV ? INITIAL_LAYOUT_CONFIG.locked : true,
+  )
+  const [isFixing, setIsFixing] = useState<boolean>(false)
+
+  const gridScrollYRef = useRef<number>(0)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const showToast = useCallback(
+    (text: string, options?: { actionLabel?: string; onAction?: () => void }) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+      setToast({
+        id: Date.now(),
+        text,
+        actionLabel: options?.actionLabel,
+        onAction: options?.onAction,
+      })
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null)
+        toastTimerRef.current = null
+      }, 3600)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify([...savedIds]))
+    } catch {
+      // Ignore storage write failures
+    }
+  }, [savedIds])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveSlug(getSlugFromUrl())
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  // Hidden dev-only re-unlock escape hatch (Shift + Alt + E)
+  useEffect(() => {
+    if (!IS_DEV) return
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const activeTagEl = document.activeElement?.tagName
+      if (activeTagEl === 'INPUT' || activeTagEl === 'TEXTAREA') return
+
+      if (
+        event.shiftKey &&
+        event.altKey &&
+        (event.code === 'KeyE' || event.key.toLowerCase() === 'e')
+      ) {
+        event.preventDefault()
+        setIsLocked((prevLocked) => {
+          if (!prevLocked) return prevLocked
+          void persistLayoutConfig(order, false)
+          showToast('Arrange mode unlocked')
+          return false
+        })
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [order, showToast])
+
+  const orderedWallpapers = useMemo(
+    () => sortWallpapersByOrder(WALLPAPERS, order),
+    [order],
+  )
+
+  const filteredWallpapers = useMemo(() => {
+    const tokens = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+    const normalizedTag = activeTag === 'All' ? null : activeTag.toLowerCase()
+
+    return orderedWallpapers.filter((wallpaper) => {
+      if (hiddenIds.has(wallpaper.id)) return false
+
+      const searchable = `${wallpaper.title} ${wallpaper.category} ${wallpaper.tags.join(' ')}`.toLowerCase()
+
+      if (normalizedTag && !searchable.includes(normalizedTag)) {
+        return false
+      }
+
+      if (tokens.length === 0) return true
+      return tokens.every((token) => searchable.includes(token))
+    })
+  }, [orderedWallpapers, searchQuery, activeTag, hiddenIds])
+
+  const activeWallpaper = useMemo(() => {
+    if (!activeSlug) return null
+    return (
+      orderedWallpapers.find((item) => item.slug === activeSlug && !hiddenIds.has(item.id)) ?? null
+    )
+  }, [activeSlug, orderedWallpapers, hiddenIds])
+
+  const isArrangeActive =
+    IS_DEV &&
+    !isLocked &&
+    !activeWallpaper &&
+    searchQuery.trim().length === 0 &&
+    activeTag === 'All'
+
+  const handleReorder = useCallback((visibleReorderedIds: string[]) => {
+    setOrder((prevOrder) => {
+      const visibleSet = new Set(visibleReorderedIds)
+      let cursor = 0
+      return prevOrder.map((id) =>
+        visibleSet.has(id) ? visibleReorderedIds[cursor++] : id,
+      )
+    })
+  }, [])
+
+  const handleFixLayout = useCallback(() => {
+    if (!IS_DEV || isFixing) return
+    setIsFixing(true)
+    void persistLayoutConfig(order, true).then((ok) => {
+      setIsFixing(false)
+      if (ok) {
+        setIsLocked(true)
+        showToast('Layout fixed permanently')
+      } else {
+        showToast('Could not save layout')
+      }
+    })
+  }, [isFixing, order, showToast])
+
+  const handleHomeReset = useCallback(() => {
+    setSearchQuery('')
+    setActiveTag('All')
+    if (activeSlug) {
+      setActiveSlug(null)
+      setSlugInUrl(null)
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [activeSlug])
+
+  const handleSelectHeaderTag = useCallback(
+    (tag: string) => {
+      setActiveTag((prev) => {
+        if (tag === 'All') return 'All'
+        return prev === tag ? 'All' : tag
+      })
+      if (activeSlug) {
+        setActiveSlug(null)
+        setSlugInUrl(null)
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    },
+    [activeSlug],
+  )
+
+  const handleOpenWallpaper = useCallback(
+    (wallpaper: WallpaperItem) => {
+      if (!activeSlug) {
+        gridScrollYRef.current = window.scrollY
+      }
+      setActiveSlug(wallpaper.slug)
+      setSlugInUrl(wallpaper.slug)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    },
+    [activeSlug],
+  )
+
+  const handleBackToGrid = useCallback(() => {
+    setActiveSlug(null)
+    setSlugInUrl(null)
+    const restoreY = gridScrollYRef.current
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: restoreY, behavior: 'instant' })
+    })
+  }, [])
+
+  const handleSearchChange = useCallback(
+    (nextValue: string) => {
+      setSearchQuery(nextValue)
+      if (activeSlug) {
+        setActiveSlug(null)
+        setSlugInUrl(null, true)
+        window.scrollTo({ top: 0, behavior: 'instant' })
+      }
+    },
+    [activeSlug],
+  )
+
+  const handleSelectDetailTag = useCallback((tag: string) => {
+    setActiveTag('All')
+    setSearchQuery(tag)
+    setActiveSlug(null)
+    setSlugInUrl(null)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
+
+  const handleToggleSave = useCallback((wallpaper: WallpaperItem) => {
+    setSavedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(wallpaper.id)) {
+        next.delete(wallpaper.id)
+      } else {
+        next.add(wallpaper.id)
+      }
+      return next
+    })
+  }, [])
+
+  const handleHide = useCallback(
+    (wallpaper: WallpaperItem) => {
+      setHiddenIds((prev) => {
+        const next = new Set(prev)
+        next.add(wallpaper.id)
+        return next
+      })
+
+      if (activeSlug === wallpaper.slug) {
+        setActiveSlug(null)
+        setSlugInUrl(null, true)
+      }
+
+      showToast('Wallpaper hidden', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          setHiddenIds((prev) => {
+            const next = new Set(prev)
+            next.delete(wallpaper.id)
+            return next
+          })
+        },
+      })
+    },
+    [activeSlug, showToast],
+  )
+
+  const handleShare = useCallback(
+    (wallpaper: WallpaperItem) => {
+      void shareWallpaper(wallpaper).then((copied) => {
+        showToast(copied ? 'Link copied' : 'Unable to copy link')
+      })
+    },
+    [showToast],
+  )
+
+  const handleDownload = useCallback((wallpaper: WallpaperItem) => {
+    downloadWallpaper(wallpaper)
+  }, [])
+
+  return (
+    <main className="min-h-screen w-full bg-black">
+      <Header
+        searchQuery={searchQuery}
+        activeTag={activeTag}
+        onSearchChange={handleSearchChange}
+        onSelectTag={handleSelectHeaderTag}
+        onHomeReset={handleHomeReset}
+      />
+
+      {activeWallpaper ? (
+        <WallpaperDetail
+          wallpaper={activeWallpaper}
+          allVisibleWallpapers={orderedWallpapers.filter((item) => !hiddenIds.has(item.id))}
+          savedIds={savedIds}
+          onBack={handleBackToGrid}
+          onSelectWallpaper={handleOpenWallpaper}
+          onSelectTag={handleSelectDetailTag}
+          onToggleSave={handleToggleSave}
+          onHide={handleHide}
+          onShare={handleShare}
+          onDownload={handleDownload}
+        />
+      ) : filteredWallpapers.length > 0 ? (
+        <WallpaperGrid
+          wallpapers={filteredWallpapers}
+          savedIds={savedIds}
+          onSelect={handleOpenWallpaper}
+          onToggleSave={handleToggleSave}
+          onHide={handleHide}
+          onShare={handleShare}
+          onDownload={handleDownload}
+          draggable={isArrangeActive}
+          onReorder={handleReorder}
+        />
+      ) : (
+        <div className="flex min-h-[60vh] w-full items-center justify-center px-4">
+          <p className="text-sm text-neutral-500">No wallpapers found</p>
+        </div>
+      )}
+
+      {IS_DEV && !isLocked && !activeWallpaper && (
+        <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2.5">
+          {searchQuery.trim().length === 0 && activeTag === 'All' && (
+            <span className="hidden rounded-full border border-white/10 bg-[#141414]/90 px-3.5 py-2 text-xs text-neutral-400 backdrop-blur-md sm:inline-block">
+              Drag to arrange
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={isFixing}
+            onClick={handleFixLayout}
+            className="h-10 cursor-pointer rounded-full bg-white px-5 text-sm font-medium text-black shadow-2xl transition-all hover:bg-neutral-200 disabled:cursor-wait disabled:opacity-70"
+          >
+            {isFixing ? 'Fixing...' : 'Fix'}
+          </button>
+        </div>
+      )}
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+    </main>
+  )
+}
+
+export default App

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/wallpapers/(.*)",
+      "destination": "/wallpapers/$1"
+    },
+    {
+      "source": "/((?!api/|wallpapers/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
