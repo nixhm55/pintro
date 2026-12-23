@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, MoreHorizontal } from 'lucide-react'
 import type { WallpaperItem } from '../data/wallpapers'
+import { preloadWallpaperPreview } from '../utils/wallpaperActions'
 import { ActionMenu } from './ActionMenu'
 
 export interface WallpaperCardProps {
@@ -34,6 +35,10 @@ export function WallpaperCard({
 }: WallpaperCardProps) {
   const [loaded, setLoaded] = useState(false)
 
+  const handlePreload = () => {
+    preloadWallpaperPreview(wallpaper.slug)
+  }
+
   return (
     <article
       className={`group relative w-full select-none ${isMenuOpen ? 'z-30' : 'z-0'} ${
@@ -44,6 +49,9 @@ export function WallpaperCard({
         role="button"
         tabIndex={0}
         aria-label={wallpaper.title}
+        onPointerEnter={handlePreload}
+        onFocus={handlePreload}
+        onTouchStart={handlePreload}
         onClick={() => onSelect(wallpaper)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {

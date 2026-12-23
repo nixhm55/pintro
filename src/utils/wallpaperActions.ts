@@ -14,11 +14,24 @@ const GENERIC_TAGS = new Set([
   'desktop',
 ])
 
+const preloadedPreviewSlugs = new Set<string>()
+
+function getPreviewUrlBySlug(slug: string): string {
+  return `/wallpapers/previews/${encodeURIComponent(slug)}.webp`
+}
+
 export function getFullPreviewUrl(wallpaper: WallpaperItem): string {
-  if (import.meta.env.DEV) {
-    return wallpaper.fullSrc
+  return getPreviewUrlBySlug(wallpaper.slug)
+}
+
+export function preloadWallpaperPreview(slug: string): void {
+  if (typeof window === 'undefined' || !slug || preloadedPreviewSlugs.has(slug)) {
+    return
   }
-  return `/api/wallpaper?slug=${encodeURIComponent(wallpaper.slug)}`
+  preloadedPreviewSlugs.add(slug)
+  const img = new Image()
+  img.decoding = 'async'
+  img.src = getPreviewUrlBySlug(slug)
 }
 
 export function downloadWallpaper(wallpaper: WallpaperItem): void {

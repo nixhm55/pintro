@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "generate:previews": "node scripts/generate-previews.mjs",
     "upload:tigris": "node --env-file=.env.local scripts/upload-tigris.mjs"
   },
   "dependencies": {

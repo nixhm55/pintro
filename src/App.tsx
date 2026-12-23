@@ -339,6 +339,7 @@ export function App() {
       <Header
         searchQuery={searchQuery}
         activeTag={activeTag}
+        showTagBar={!activeWallpaper}
         onSearchChange={handleSearchChange}
         onSelectTag={handleSelectHeaderTag}
         onHomeReset={handleHomeReset}

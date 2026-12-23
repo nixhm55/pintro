@@ -37,13 +37,11 @@ export function WallpaperDetail({
 }: WallpaperDetailProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
-  const [loadedFullSrc, setLoadedFullSrc] = useState<string | null>(null)
   const infoPopoverRef = useRef<HTMLDivElement>(null)
   const infoButtonRef = useRef<HTMLButtonElement>(null)
 
   const fullPreviewUrl = getFullPreviewUrl(wallpaper)
   const isSaved = savedIds.has(wallpaper.id)
-  const isFullLoaded = loadedFullSrc === fullPreviewUrl
 
   const relatedWallpapers = useMemo(
     () => getRelatedWallpapers(wallpaper, allVisibleWallpapers),
@@ -251,22 +249,14 @@ export function WallpaperDetail({
           className="relative w-[min(90vw,1520px,calc(78vh*var(--ar)))] overflow-hidden rounded-[2px] bg-[#0a0a0a] sm:w-[min(88vw,1520px,calc(82vh*var(--ar)))]"
         >
           <img
-            src={wallpaper.thumbSrc}
-            alt=""
-            aria-hidden="true"
-            className="h-full w-full object-contain"
-          />
-          <img
             key={fullPreviewUrl}
             src={fullPreviewUrl}
             alt={wallpaper.title}
             width={wallpaper.width}
             height={wallpaper.height}
-            decoding="async"
-            onLoad={() => setLoadedFullSrc(fullPreviewUrl)}
-            className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-200 ${
-              isFullLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
+            fetchPriority="high"
+            decoding="sync"
+            className="block h-full w-full object-contain"
           />
         </div>
       </section>
