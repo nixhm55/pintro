@@ -50,7 +50,7 @@ export function Header({
             type="button"
             onClick={onHomeReset}
             aria-label="Pintro Home"
-            className="inline-flex cursor-pointer items-center rounded-lg py-1 pr-1.5 font-sans text-[21px] leading-none font-medium tracking-[-0.02em] text-white/95 transition-opacity duration-200 hover:opacity-75 focus-visible:opacity-80 outline-none"
+            className="inline-flex h-11 cursor-pointer select-none items-center rounded-lg pr-1.5 font-sans text-[24px] leading-none font-semibold tracking-[-0.045em] text-white antialiased transition-opacity duration-200 hover:opacity-80 focus-visible:opacity-80 outline-none sm:text-[28px]"
           >
             Pr
           </button>

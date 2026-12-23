@@ -203,7 +203,7 @@ export function WallpaperGrid({
   return (
     <section
       aria-label="Wallpaper gallery"
-      className="mx-auto w-full px-4 pb-16 sm:px-6"
+      className="mx-auto w-full px-4 pb-3 sm:px-6 sm:pb-4"
     >
       {draggable ? (
         <DndContext

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { Toast, type ToastMessage } from './components/Toast'
 import { WallpaperDetail } from './components/WallpaperDetail'
@@ -241,6 +242,7 @@ export function App() {
     [activeSlug],
   )
 
+
   const handleOpenWallpaper = useCallback(
     (wallpaper: WallpaperItem) => {
       if (!activeSlug) {
@@ -335,7 +337,7 @@ export function App() {
   }, [])
 
   return (
-    <main className="min-h-screen w-full bg-black">
+    <main className="flex min-h-screen w-full flex-col bg-black">
       <Header
         searchQuery={searchQuery}
         activeTag={activeTag}
@@ -345,36 +347,40 @@ export function App() {
         onHomeReset={handleHomeReset}
       />
 
-      {activeWallpaper ? (
-        <WallpaperDetail
-          wallpaper={activeWallpaper}
-          allVisibleWallpapers={orderedWallpapers.filter((item) => !hiddenIds.has(item.id))}
-          savedIds={savedIds}
-          onBack={handleBackToGrid}
-          onSelectWallpaper={handleOpenWallpaper}
-          onSelectTag={handleSelectDetailTag}
-          onToggleSave={handleToggleSave}
-          onHide={handleHide}
-          onShare={handleShare}
-          onDownload={handleDownload}
-        />
-      ) : filteredWallpapers.length > 0 ? (
-        <WallpaperGrid
-          wallpapers={filteredWallpapers}
-          savedIds={savedIds}
-          onSelect={handleOpenWallpaper}
-          onToggleSave={handleToggleSave}
-          onHide={handleHide}
-          onShare={handleShare}
-          onDownload={handleDownload}
-          draggable={isArrangeActive}
-          onReorder={handleReorder}
-        />
-      ) : (
-        <div className="flex min-h-[60vh] w-full items-center justify-center px-4">
-          <p className="text-sm text-neutral-500">No wallpapers found</p>
-        </div>
-      )}
+      <div className="flex-1">
+        {activeWallpaper ? (
+          <WallpaperDetail
+            wallpaper={activeWallpaper}
+            allVisibleWallpapers={orderedWallpapers.filter((item) => !hiddenIds.has(item.id))}
+            savedIds={savedIds}
+            onBack={handleBackToGrid}
+            onSelectWallpaper={handleOpenWallpaper}
+            onSelectTag={handleSelectDetailTag}
+            onToggleSave={handleToggleSave}
+            onHide={handleHide}
+            onShare={handleShare}
+            onDownload={handleDownload}
+          />
+        ) : filteredWallpapers.length > 0 ? (
+          <WallpaperGrid
+            wallpapers={filteredWallpapers}
+            savedIds={savedIds}
+            onSelect={handleOpenWallpaper}
+            onToggleSave={handleToggleSave}
+            onHide={handleHide}
+            onShare={handleShare}
+            onDownload={handleDownload}
+            draggable={isArrangeActive}
+            onReorder={handleReorder}
+          />
+        ) : (
+          <div className="flex min-h-[60vh] w-full items-center justify-center px-4">
+            <p className="text-sm text-neutral-500">No wallpapers found</p>
+          </div>
+        )}
+      </div>
+
+      <Footer />
 
       {IS_DEV && !isLocked && !activeWallpaper && (
         <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2.5">
