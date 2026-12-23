@@ -1,21 +1,19 @@
-import { type CSSProperties, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   closestCenter,
+  type CollisionDetection,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
   PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import {
-  arrayMove,
-  rectSortingStrategy,
-  SortableContext,
-  useSortable,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import type { WallpaperItem } from '../data/wallpapers'
 import { useColumnCount } from '../utils/wallpaperActions'
 import { WallpaperCard } from './WallpaperCard'
@@ -38,11 +36,12 @@ interface PositionedWallpaper {
   originalIndex: number
 }
 
-interface SortableCardProps {
+interface SwappableCardProps {
   wallpaper: WallpaperItem
   eager: boolean
   isSaved: boolean
   isMenuOpen: boolean
+  isDropTarget: boolean
   draggable: boolean
   onSelect: (wallpaper: WallpaperItem) => void
   onToggleSave: (wallpaper: WallpaperItem) => void
@@ -52,11 +51,17 @@ interface SortableCardProps {
   onDownload: (wallpaper: WallpaperItem) => void
 }
 
-function SortableWallpaperItem({
+const swapCollisionDetection: CollisionDetection = (args) => {
+  const pointerHits = pointerWithin(args)
+  return pointerHits.length > 0 ? pointerHits : closestCenter(args)
+}
+
+function SwappableWallpaperItem({
   wallpaper,
   eager,
   isSaved,
   isMenuOpen,
+  isDropTarget,
   draggable,
   onSelect,
   onToggleSave,
@@ -64,27 +69,35 @@ function SortableWallpaperItem({
   onHide,
   onShare,
   onDownload,
-}: SortableCardProps) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+}: SwappableCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDraggableRef,
+    isDragging,
+  } = useDraggable({
     id: wallpaper.id,
     disabled: !draggable,
-    transition: {
-      duration: 220,
-      easing: 'cubic-bezier(0.2, 0, 0, 1)',
-    },
   })
 
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    touchAction: draggable ? 'none' : undefined,
-  }
+  const { setNodeRef: setDroppableRef } = useDroppable({
+    id: wallpaper.id,
+    disabled: !draggable,
+  })
+
+  const setCombinedRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      setDraggableRef(node)
+      setDroppableRef(node)
+    },
+    [setDraggableRef, setDroppableRef],
+  )
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className={`w-full ${isMenuOpen ? 'relative z-30' : 'relative z-0'}`}
+      ref={setCombinedRef}
+      style={{ touchAction: draggable ? 'none' : undefined }}
+      className={`w-full ${isMenuOpen ? 'relative z-30' : isDropTarget ? 'relative z-20' : 'relative z-0'}`}
       {...(draggable ? attributes : undefined)}
       {...(draggable ? listeners : undefined)}
     >
@@ -94,6 +107,7 @@ function SortableWallpaperItem({
         isSaved={isSaved}
         isMenuOpen={isMenuOpen}
         isDragging={isDragging}
+        isDropTarget={isDropTarget}
         draggable={draggable}
         onSelect={onSelect}
         onToggleSave={onToggleSave}
@@ -121,6 +135,7 @@ export function WallpaperGrid({
   const columnCount = useColumnCount()
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
+  const [overDragId, setOverDragId] = useState<string | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -153,23 +168,35 @@ export function WallpaperGrid({
   const handleDragStart = (event: DragStartEvent) => {
     setOpenMenuId(null)
     setActiveDragId(String(event.active.id))
+    setOverDragId(null)
+  }
+
+  const handleDragOver = (event: DragOverEvent) => {
+    setOverDragId(event.over ? String(event.over.id) : null)
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     setActiveDragId(null)
+    setOverDragId(null)
 
     if (!over || active.id === over.id || !onReorder) return
 
-    const oldIndex = itemIds.indexOf(String(active.id))
-    const newIndex = itemIds.indexOf(String(over.id))
-    if (oldIndex === -1 || newIndex === -1) return
+    const indexA = itemIds.indexOf(String(active.id))
+    const indexB = itemIds.indexOf(String(over.id))
+    if (indexA === -1 || indexB === -1) return
 
-    onReorder(arrayMove(itemIds, oldIndex, newIndex))
+    // Direct 1-to-1 swap: only indexA and indexB exchange places; every other card stays stationary.
+    const nextOrder = [...itemIds]
+    const temp = nextOrder[indexA]
+    nextOrder[indexA] = nextOrder[indexB]
+    nextOrder[indexB] = temp
+    onReorder(nextOrder)
   }
 
   const handleDragCancel = () => {
     setActiveDragId(null)
+    setOverDragId(null)
   }
 
   const masonryContent = (
@@ -177,12 +204,15 @@ export function WallpaperGrid({
       {columns.map((column, colIdx) => (
         <div key={colIdx} className="flex min-w-0 flex-1 flex-col gap-3">
           {column.map(({ wallpaper, originalIndex }) => (
-            <SortableWallpaperItem
+            <SwappableWallpaperItem
               key={wallpaper.id}
               wallpaper={wallpaper}
               eager={originalIndex < eagerCount}
               isSaved={savedIds.has(wallpaper.id)}
               isMenuOpen={openMenuId === wallpaper.id}
+              isDropTarget={Boolean(
+                activeDragId && overDragId === wallpaper.id && activeDragId !== wallpaper.id,
+              )}
               draggable={draggable}
               onSelect={(item) => {
                 setOpenMenuId(null)
@@ -208,27 +238,21 @@ export function WallpaperGrid({
       {draggable ? (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={swapCollisionDetection}
           onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <SortableContext items={itemIds} strategy={rectSortingStrategy}>
-            {masonryContent}
-          </SortableContext>
+          {masonryContent}
 
-          <DragOverlay
-            dropAnimation={{
-              duration: 220,
-              easing: 'cubic-bezier(0.2, 0, 0, 1)',
-            }}
-          >
+          <DragOverlay dropAnimation={null}>
             {activeDragWallpaper ? (
               <div
                 style={{
                   aspectRatio: `${activeDragWallpaper.width} / ${activeDragWallpaper.height}`,
                 }}
-                className="w-full scale-[1.03] cursor-grabbing overflow-hidden rounded-[2px] bg-[#0d0d0d] shadow-2xl ring-1 ring-white/25"
+                className="w-full scale-[1.03] cursor-grabbing overflow-hidden rounded-[2px] bg-[#0d0d0d] shadow-2xl ring-1 ring-white/30"
               >
                 <img
                   src={activeDragWallpaper.thumbSrc}

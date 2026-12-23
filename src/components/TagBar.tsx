@@ -14,7 +14,7 @@ const CURATED_TAGS = [
   'Motion',
   'Dreamcore',
   'Horses',
-  'Fire',
+  'Ancient',
   'Knights',
   'Samurai',
   'Warriors',

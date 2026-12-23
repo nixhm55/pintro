@@ -9,6 +9,10 @@ interface InfoModalContent {
   paragraphs: readonly string[]
 }
 
+export interface FooterProps {
+  showUpper?: boolean
+}
+
 const INFO_LINKS: readonly { label: string; key: InfoModalKey }[] = [
   { label: 'About Pintro', key: 'about' },
   { label: '4K License', key: 'license' },
@@ -51,7 +55,7 @@ const INFO_CONTENT: Record<InfoModalKey, InfoModalContent> = {
   },
 }
 
-export function Footer() {
+export function Footer({ showUpper = true }: FooterProps) {
   const [activeModal, setActiveModal] = useState<InfoModalKey | null>(null)
 
   useEffect(() => {
@@ -76,45 +80,50 @@ export function Footer() {
   return (
     <>
       <footer className="mt-2 w-full bg-black sm:mt-4">
-        <div className="mx-auto w-full px-4 pt-6 pb-8 sm:px-6 sm:pt-8">
-          <div className="flex flex-col justify-between gap-8 pb-6 md:flex-row md:items-center md:gap-12">
-            {/* Left: Brand Identity & Heritage */}
-            <div className="max-w-[340px] shrink-0">
-              <div className="flex items-center gap-2.5">
-                <span className="text-[18px] font-semibold tracking-[-0.03em] text-white">
-                  Pintro
-                </span>
-                <span className="rounded-full border border-white/[0.1] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/45">
-                  EST. 2026
-                </span>
+        <div
+          className={`mx-auto w-full px-4 pb-8 sm:px-6 ${
+            showUpper ? 'pt-6 sm:pt-7' : 'pt-2 sm:pt-3'
+          }`}
+        >
+          {showUpper && (
+            <div className="flex flex-col justify-between gap-6 pb-5 md:flex-row md:items-end md:gap-10">
+              {/* Left: Brand Identity & Single-Line Tagline */}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[18px] font-semibold tracking-[-0.03em] text-white">
+                    Pintro
+                  </span>
+                  <span className="rounded-full border border-white/[0.1] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-white/45">
+                    EST. 2026
+                  </span>
+                </div>
+                <p className="mt-2.5 text-[13px] leading-relaxed text-white/45 md:whitespace-nowrap">
+                  A curated 4K wallpaper archive crafted for minimal desktops.
+                </p>
               </div>
-              <p className="mt-3 text-[13px] leading-relaxed text-white/45">
-                A curated 4K wallpaper archive crafted for minimal desktop and mobile setups.
-                Uncompressed quality, zero clutter.
-              </p>
+
+              {/* Right: Horizontal Information Links aligned with bottom baseline */}
+              <nav
+                aria-label="Footer information"
+                className="flex shrink-0 flex-wrap items-center justify-start gap-x-8 gap-y-2 md:justify-end md:gap-x-10 lg:gap-x-12"
+              >
+                {INFO_LINKS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setActiveModal(item.key)}
+                    className="cursor-pointer whitespace-nowrap text-[13px] leading-relaxed text-white/55 transition-colors duration-200 hover:text-white"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
             </div>
+          )}
 
-            {/* Right: Standard Balanced Horizontal Information Links */}
-            <nav
-              aria-label="Footer information"
-              className="flex flex-wrap items-center justify-start gap-x-8 gap-y-2 md:justify-end md:gap-x-10 lg:gap-x-12"
-            >
-              {INFO_LINKS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveModal(item.key)}
-                  className="cursor-pointer whitespace-nowrap text-[13px] text-white/55 transition-colors duration-200 hover:text-white"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          {/* Bottom Legal & Colophon Bar */}
-          <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-5 text-[12px] text-white/40 sm:flex-row sm:items-center">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {/* Bottom Legal & Colophon Bar (True 3-Column Dead-Center Grid on Desktop) */}
+          <div className="flex flex-col items-center gap-3 border-t border-white/[0.06] pt-5 text-center text-[12px] text-white/40 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-4 md:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 md:justify-start md:justify-self-start">
               <span>© 2026 Pintro. All rights reserved.</span>
               <span aria-hidden="true" className="text-white/20">
                 ·
@@ -122,8 +131,8 @@ export function Footer() {
               <span>Since 2026</span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span>4K Lossless PNG Archive</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center md:justify-self-center">
+              <span>4K PNG Archive</span>
               <span aria-hidden="true" className="text-white/20">
                 ·
               </span>
@@ -133,7 +142,7 @@ export function Footer() {
             <button
               type="button"
               onClick={handleBackToTop}
-              className="cursor-pointer text-[12px] text-white/40 transition-colors duration-200 hover:text-white/90"
+              className="cursor-pointer text-[12px] text-white/40 transition-colors duration-200 hover:text-white/90 md:justify-self-end"
             >
               Back to top ↑
             </button>

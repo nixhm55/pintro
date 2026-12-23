@@ -15,6 +15,31 @@ import { downloadWallpaper, shareWallpaper } from './utils/wallpaperActions'
 const SAVED_STORAGE_KEY = 'pintro:saved-wallpapers'
 const IS_DEV = import.meta.env.DEV
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function getTokenVariants(token: string): string[] {
+  const variants = [token]
+  if (token.length > 4 && token.endsWith('ies')) {
+    variants.push(`${token.slice(0, -3)}y`)
+  } else if (token.length > 3 && token.endsWith('es')) {
+    variants.push(token.slice(0, -2))
+    variants.push(token.slice(0, -1))
+  } else if (token.length > 3 && token.endsWith('s')) {
+    variants.push(token.slice(0, -1))
+  }
+  return variants
+}
+
 function readInitialSavedIds(): Set<string> {
   if (typeof window === 'undefined') return new Set()
   try {
@@ -158,24 +183,33 @@ export function App() {
   )
 
   const filteredWallpapers = useMemo(() => {
-    const tokens = searchQuery
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean)
-    const normalizedTag = activeTag === 'All' ? null : activeTag.toLowerCase()
+    const normalizedQuery = normalizeSearchText(searchQuery)
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean)
+    const normalizedActiveTag = activeTag === 'All' ? null : normalizeSearchText(activeTag)
 
     return orderedWallpapers.filter((wallpaper) => {
       if (hiddenIds.has(wallpaper.id)) return false
 
-      const searchable = `${wallpaper.title} ${wallpaper.category} ${wallpaper.tags.join(' ')}`.toLowerCase()
-
-      if (normalizedTag && !searchable.includes(normalizedTag)) {
-        return false
+      if (normalizedActiveTag) {
+        const hasExactTag = wallpaper.tags.some(
+          (tag) => normalizeSearchText(tag) === normalizedActiveTag,
+        )
+        if (!hasExactTag) return false
       }
 
       if (tokens.length === 0) return true
-      return tokens.every((token) => searchable.includes(token))
+
+      const searchable = normalizeSearchText(
+        `${wallpaper.title} ${wallpaper.slug.replace(/-/g, ' ')} ${wallpaper.tags.join(' ')}`,
+      )
+
+      return tokens.every((token) => {
+        const variants = getTokenVariants(token)
+        return variants.some((variant) => {
+          const wordStartPattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(variant)}`)
+          return wordStartPattern.test(searchable)
+        })
+      })
     })
   }, [orderedWallpapers, searchQuery, activeTag, hiddenIds])
 
@@ -380,7 +414,11 @@ export function App() {
         )}
       </div>
 
-      <Footer />
+      <Footer
+        showUpper={
+          activeTag === 'All' && searchQuery.trim().length === 0 && !activeWallpaper
+        }
+      />
 
       {IS_DEV && !isLocked && !activeWallpaper && (
         <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2.5">

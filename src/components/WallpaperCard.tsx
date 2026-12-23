@@ -10,6 +10,7 @@ export interface WallpaperCardProps {
   isSaved: boolean
   isMenuOpen: boolean
   isDragging?: boolean
+  isDropTarget?: boolean
   draggable?: boolean
   onSelect: (wallpaper: WallpaperItem) => void
   onToggleSave: (wallpaper: WallpaperItem) => void
@@ -25,6 +26,7 @@ export function WallpaperCard({
   isSaved,
   isMenuOpen,
   isDragging = false,
+  isDropTarget = false,
   draggable = false,
   onSelect,
   onToggleSave,
@@ -41,8 +43,12 @@ export function WallpaperCard({
 
   return (
     <article
-      className={`group relative w-full select-none ${isMenuOpen ? 'z-30' : 'z-0'} ${
-        isDragging ? 'opacity-30 ring-1 ring-white/15 rounded-[2px]' : ''
+      className={`group relative w-full select-none rounded-[2px] transition-[transform,box-shadow,opacity] duration-150 ${isMenuOpen ? 'z-30' : isDropTarget ? 'z-20' : 'z-0'} ${
+        isDragging
+          ? 'opacity-30 ring-1 ring-white/25'
+          : isDropTarget
+            ? 'scale-[0.985] ring-2 ring-white shadow-[0_0_24px_rgba(255,255,255,0.35)]'
+            : ''
       }`}
     >
       <div
@@ -78,9 +84,16 @@ export function WallpaperCard({
           }`}
         />
 
+        {isDropTarget && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-white/[0.10]"
+          />
+        )}
+
         <div
           className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/55 via-black/15 to-transparent transition-opacity duration-150 ${
-            isDragging
+            isDragging || isDropTarget
               ? 'opacity-0'
               : isMenuOpen
                 ? 'opacity-100'
