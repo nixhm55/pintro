@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
+import { LocalUploadModal } from './components/LocalUploadModal'
 import { Toast, type ToastMessage } from './components/Toast'
 import { WallpaperDetail } from './components/WallpaperDetail'
 import { WallpaperGrid } from './components/WallpaperGrid'
@@ -10,10 +11,19 @@ import {
   WALLPAPERS,
   type WallpaperItem,
 } from './data/wallpapers'
-import { downloadWallpaper, shareWallpaper } from './utils/wallpaperActions'
+import {
+  computeTarget4KDimensions,
+  type DownloadWallpaperOptions,
+  downloadWallpaper,
+  shareWallpaper,
+} from './utils/wallpaperActions'
 
 const SAVED_STORAGE_KEY = 'pintro:saved-wallpapers'
 const IS_DEV = import.meta.env.DEV
+const IS_LOCALHOST_DEV =
+  IS_DEV &&
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
 
 function normalizeSearchText(value: string): string {
   return value
@@ -98,17 +108,22 @@ export function App() {
   const [savedIds, setSavedIds] = useState<Set<string>>(() => readInitialSavedIds())
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set())
   const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [catalog, setCatalog] = useState<readonly WallpaperItem[]>(() => WALLPAPERS)
   const [order, setOrder] = useState<string[]>(() => WALLPAPERS.map((item) => item.id))
   const [isLocked, setIsLocked] = useState<boolean>(() =>
     IS_DEV ? INITIAL_LAYOUT_CONFIG.locked : true,
   )
   const [isFixing, setIsFixing] = useState<boolean>(false)
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false)
 
   const gridScrollYRef = useRef<number>(0)
   const toastTimerRef = useRef<number | null>(null)
 
   const showToast = useCallback(
-    (text: string, options?: { actionLabel?: string; onAction?: () => void }) => {
+    (
+      text: string,
+      options?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
+    ) => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current)
       }
@@ -121,7 +136,7 @@ export function App() {
       toastTimerRef.current = window.setTimeout(() => {
         setToast(null)
         toastTimerRef.current = null
-      }, 3600)
+      }, options?.durationMs ?? 3600)
     },
     [],
   )
@@ -177,9 +192,42 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [order, showToast])
 
+  // Hidden localhost-only bulk lossless upload modal (Option + Shift + S)
+  useEffect(() => {
+    if (!IS_LOCALHOST_DEV) return
+
+    const handleUploadShortcut = (event: KeyboardEvent) => {
+      const activeEl = document.activeElement as HTMLElement | null
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.isContentEditable)
+      ) {
+        return
+      }
+
+      if (event.altKey && event.shiftKey && event.code === 'KeyS') {
+        event.preventDefault()
+        setIsUploadModalOpen((prev) => !prev)
+      }
+    }
+
+    window.addEventListener('keydown', handleUploadShortcut)
+    return () => window.removeEventListener('keydown', handleUploadShortcut)
+  }, [])
+
+  const handleLocalUploaded = useCallback((item: WallpaperItem) => {
+    setCatalog((prev) => {
+      if (prev.some((existing) => existing.id === item.id)) return prev
+      return [...prev, item]
+    })
+    setOrder((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]))
+  }, [])
+
   const orderedWallpapers = useMemo(
-    () => sortWallpapersByOrder(WALLPAPERS, order),
-    [order],
+    () => sortWallpapersByOrder(catalog, order),
+    [catalog, order],
   )
 
   const filteredWallpapers = useMemo(() => {
@@ -280,7 +328,11 @@ export function App() {
   const handleOpenWallpaper = useCallback(
     (wallpaper: WallpaperItem) => {
       if (!activeSlug) {
-        gridScrollYRef.current = window.scrollY
+        const maxScrollY = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight,
+        )
+        gridScrollYRef.current = Math.min(Math.max(window.scrollY, 0), maxScrollY)
       }
       setActiveSlug(wallpaper.slug)
       setSlugInUrl(wallpaper.slug)
@@ -366,9 +418,29 @@ export function App() {
     [showToast],
   )
 
-  const handleDownload = useCallback((wallpaper: WallpaperItem) => {
-    downloadWallpaper(wallpaper)
-  }, [])
+  const handleDownload = useCallback(
+    (wallpaper: WallpaperItem, options?: DownloadWallpaperOptions) => {
+      const flipped = Boolean(options?.flipped)
+      const { isUpscaled } = computeTarget4KDimensions(wallpaper.width, wallpaper.height)
+
+      if (!flipped && !isUpscaled) {
+        void downloadWallpaper(wallpaper)
+        return
+      }
+
+      showToast(flipped ? 'Preparing flipped 4K PNG...' : 'Preparing 4K PNG...', {
+        durationMs: 25000,
+      })
+      void downloadWallpaper(wallpaper, { flipped }).then((ok) => {
+        if (flipped) {
+          showToast(ok ? 'Flipped 4K PNG ready' : 'Unable to prepare flipped PNG')
+        } else {
+          showToast(ok ? '4K PNG ready' : 'Unable to prepare 4K PNG')
+        }
+      })
+    },
+    [showToast],
+  )
 
   return (
     <main className="flex min-h-screen w-full flex-col bg-black">
@@ -436,6 +508,13 @@ export function App() {
             {isFixing ? 'Fixing...' : 'Fix'}
           </button>
         </div>
+      )}
+
+      {IS_LOCALHOST_DEV && isUploadModalOpen && (
+        <LocalUploadModal
+          onClose={() => setIsUploadModalOpen(false)}
+          onUploaded={handleLocalUploaded}
+        />
       )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

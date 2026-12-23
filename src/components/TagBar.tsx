@@ -224,7 +224,7 @@ export function TagBar({ activeTag, onSelectTag }: TagBarProps) {
         ref={scrollRef}
         aria-label="Wallpaper categories"
         onScroll={updateFadeEdges}
-        className="scrollbar-none relative w-full overflow-x-auto overflow-y-hidden px-4 py-2 sm:px-6"
+        className="scrollbar-none relative w-full overflow-x-auto overflow-y-hidden py-2 pr-4 pl-0 sm:pr-6 sm:pl-2"
       >
         <div
           onPointerEnter={cancelLeaveTimer}

@@ -34,19 +34,208 @@ export function preloadWallpaperPreview(slug: string): void {
   img.src = getPreviewUrlBySlug(slug)
 }
 
-export function downloadWallpaper(wallpaper: WallpaperItem): void {
-  const filename = `${wallpaper.title} - 4K.png`
-  const link = document.createElement('a')
-  if (import.meta.env.DEV) {
-    link.href = wallpaper.fullSrc
-    link.download = filename
-  } else {
-    link.href = `/api/wallpaper?slug=${encodeURIComponent(wallpaper.slug)}&download=1&name=${encodeURIComponent(filename)}`
+export interface DownloadWallpaperOptions {
+  flipped?: boolean
+}
+
+export const TARGET_4K_LONG_EDGE = 3840
+
+export interface Target4KDimensions {
+  width: number
+  height: number
+  isUpscaled: boolean
+}
+
+export function computeTarget4KDimensions(width: number, height: number): Target4KDimensions {
+  const longEdge = Math.max(width, height)
+  if (!width || !height || longEdge >= TARGET_4K_LONG_EDGE) {
+    return { width, height, isUpscaled: false }
   }
+  const scale = TARGET_4K_LONG_EDGE / longEdge
+  return {
+    width: Math.round(width * scale),
+    height: Math.round(height * scale),
+    isUpscaled: true,
+  }
+}
+
+export function formatFileSizeMB(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export interface DisplayWallpaperMetadata {
+  width: number
+  height: number
+  resolutionLabel: string
+  aspectRatioLabel: string
+  formatLabel: string
+}
+
+export function getDisplayMetadata(wallpaper: WallpaperItem): DisplayWallpaperMetadata {
+  const { width, height, fileSizeBytes, fileSizeLabel, format } = wallpaper
+  const longEdge = Math.max(width, height)
+
+  if (longEdge > TARGET_4K_LONG_EDGE) {
+    return {
+      width,
+      height,
+      resolutionLabel: formatResolution(width, height),
+      aspectRatioLabel: formatAspectRatio(width, height),
+      formatLabel: `${format} · ${fileSizeLabel}`,
+    }
+  }
+
+  if (longEdge === TARGET_4K_LONG_EDGE) {
+    return {
+      width,
+      height,
+      resolutionLabel: `${width} × ${height} · 4K`,
+      aspectRatioLabel: formatAspectRatio(width, height),
+      formatLabel: `${format} · ${fileSizeLabel}`,
+    }
+  }
+
+  const target = computeTarget4KDimensions(width, height)
+  const areaRatio = (target.width * target.height) / (width * height)
+  const estimatedBytes = fileSizeBytes * Math.pow(areaRatio, 0.85)
+
+  return {
+    width: target.width,
+    height: target.height,
+    resolutionLabel: `${target.width} × ${target.height} · 4K`,
+    aspectRatioLabel: formatAspectRatio(target.width, target.height),
+    formatLabel: `PNG · ~${formatFileSizeMB(estimatedBytes)}`,
+  }
+}
+
+function triggerFileDownload(href: string, filename: string): void {
+  const link = document.createElement('a')
+  link.href = href
+  link.download = filename
   link.rel = 'noopener'
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
+}
+
+function getExtensionFromSrc(src: string): string {
+  const match = src.match(/(\.[a-z0-9]+)(?:[?#].*)?$/i)
+  return match ? match[1].toLowerCase() : '.png'
+}
+
+async function loadImageForCanvas(
+  url: string,
+): Promise<{ image: HTMLImageElement; cleanup: () => void }> {
+  const response = await fetch(url, { mode: 'cors' })
+  if (!response.ok) {
+    throw new Error(`Failed to fetch wallpaper (${response.status})`)
+  }
+  const blob = await response.blob()
+  const objectUrl = URL.createObjectURL(blob)
+
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.decoding = 'async'
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('Failed to decode wallpaper image'))
+      img.src = objectUrl
+    })
+    return { image, cleanup: () => URL.revokeObjectURL(objectUrl) }
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl)
+    throw error
+  }
+}
+
+async function renderCanvasPngDownload(
+  sourceUrl: string,
+  filename: string,
+  flipped: boolean,
+): Promise<boolean> {
+  const { image, cleanup } = await loadImageForCanvas(sourceUrl)
+  try {
+    const naturalWidth = image.naturalWidth
+    const naturalHeight = image.naturalHeight
+    const target = computeTarget4KDimensions(naturalWidth, naturalHeight)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = target.width
+    canvas.height = target.height
+
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return false
+
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+
+    if (flipped) {
+      ctx.translate(target.width, 0)
+      ctx.scale(-1, 1)
+    }
+
+    ctx.drawImage(image, 0, 0, target.width, target.height)
+
+    const pngBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), 'image/png')
+    })
+    if (!pngBlob) return false
+
+    const downloadUrl = URL.createObjectURL(pngBlob)
+    triggerFileDownload(downloadUrl, filename)
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000)
+    return true
+  } finally {
+    cleanup()
+  }
+}
+
+export async function downloadWallpaper(
+  wallpaper: WallpaperItem,
+  options?: DownloadWallpaperOptions,
+): Promise<boolean> {
+  const flipped = Boolean(options?.flipped)
+  const { isUpscaled } = computeTarget4KDimensions(wallpaper.width, wallpaper.height)
+
+  // Already 4K or above-4K and not flipped: download untouched original (zero re-encoding)
+  if (!flipped && !isUpscaled) {
+    const ext = getExtensionFromSrc(wallpaper.fullSrc)
+    const filename = `${wallpaper.title} - 4K${ext}`
+    if (import.meta.env.DEV) {
+      triggerFileDownload(wallpaper.fullSrc, filename)
+    } else {
+      const url = `/api/wallpaper?slug=${encodeURIComponent(wallpaper.slug)}&download=1&name=${encodeURIComponent(filename)}`
+      triggerFileDownload(url, filename)
+    }
+    return true
+  }
+
+  const filename = flipped
+    ? `${wallpaper.title} - 4K-flipped.png`
+    : `${wallpaper.title} - 4K.png`
+  const sourceUrl = import.meta.env.DEV
+    ? wallpaper.fullSrc
+    : `/api/wallpaper?slug=${encodeURIComponent(wallpaper.slug)}`
+
+  try {
+    return await renderCanvasPngDownload(sourceUrl, filename, flipped)
+  } catch {
+    // Fallback to server-side flip endpoint if cross-origin canvas fetch is blocked in prod
+    if (flipped && !isUpscaled && !import.meta.env.DEV) {
+      const prepareUrl = `/api/wallpaper?slug=${encodeURIComponent(wallpaper.slug)}&download=1&flip=1&name=${encodeURIComponent(filename)}&mode=prepare`
+      try {
+        const response = await fetch(prepareUrl)
+        if (!response.ok) return false
+        const payload = (await response.json()) as { url?: string }
+        if (!payload.url) return false
+        triggerFileDownload(payload.url, filename)
+        return true
+      } catch {
+        return false
+      }
+    }
+    return false
+  }
 }
 
 export async function shareWallpaper(wallpaper: WallpaperItem): Promise<boolean> {

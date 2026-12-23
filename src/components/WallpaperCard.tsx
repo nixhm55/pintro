@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { Check, MoreHorizontal } from 'lucide-react'
+import { type FocusEvent, useState } from 'react'
+import { MoreHorizontal } from 'lucide-react'
 import type { WallpaperItem } from '../data/wallpapers'
 import { preloadWallpaperPreview } from '../utils/wallpaperActions'
 import { ActionMenu } from './ActionMenu'
+import { LiquidGlassSaveButton } from './LiquidGlassSaveButton'
 
 export interface WallpaperCardProps {
   wallpaper: WallpaperItem
@@ -36,14 +37,31 @@ export function WallpaperCard({
   onDownload,
 }: WallpaperCardProps) {
   const [loaded, setLoaded] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
+  const [isFocused, setIsFocused] = useState(false)
 
   const handlePreload = () => {
     preloadWallpaperPreview(wallpaper.slug)
   }
 
+  const handleBlur = (event: FocusEvent<HTMLElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsFocused(false)
+    }
+  }
+
+  const snapshotId = `card-${wallpaper.id}`
+  const isGlassEligible =
+    loaded && !isDragging && !isDropTarget && (isHovered || isFocused || isMenuOpen)
+
   return (
     <article
-      className={`group relative w-full select-none rounded-[2px] transition-[transform,box-shadow,opacity] duration-150 ${isMenuOpen ? 'z-30' : isDropTarget ? 'z-20' : 'z-0'} ${
+      data-liquid-card={snapshotId}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={handleBlur}
+      className={`group relative w-full select-none rounded-[2px] transition-[transform,box-shadow,opacity] duration-150 ${isMenuOpen ? 'z-30' : isDropTarget ? 'z-20' : ''} ${
         isDragging
           ? 'opacity-30 ring-1 ring-white/25'
           : isDropTarget
@@ -55,6 +73,7 @@ export function WallpaperCard({
         role="button"
         tabIndex={0}
         aria-label={wallpaper.title}
+        data-liquid-snapshot={snapshotId}
         onPointerEnter={handlePreload}
         onFocus={handlePreload}
         onTouchStart={handlePreload}
@@ -92,6 +111,7 @@ export function WallpaperCard({
         )}
 
         <div
+          data-liquid-ignore=""
           className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/55 via-black/15 to-transparent transition-opacity duration-150 ${
             isDragging || isDropTarget
               ? 'opacity-0'
@@ -104,13 +124,14 @@ export function WallpaperCard({
 
       {!isDragging && (
         <div
-          className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2.5 transition-opacity duration-150 ${
+          data-liquid-ignore=""
+          className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2.5 ${
             isMenuOpen
               ? 'opacity-100'
               : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
         >
-          <div className="pointer-events-auto relative">
+          <div className="pointer-events-auto relative z-20">
             <button
               type="button"
               aria-label={`More actions for ${wallpaper.title}`}
@@ -137,22 +158,19 @@ export function WallpaperCard({
             )}
           </div>
 
-          <button
-            type="button"
+          <LiquidGlassSaveButton
+            isSaved={isSaved}
+            active={isGlassEligible}
+            snapshotSelector={`[data-liquid-snapshot="${snapshotId}"]`}
+            anchorSelector={`[data-liquid-card="${snapshotId}"]`}
+            zIndex={20}
+            className="pointer-events-auto"
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation()
               onToggleSave(wallpaper)
             }}
-            className={`pointer-events-auto flex h-8 cursor-pointer items-center gap-1 rounded-full px-3.5 text-xs font-medium transition-colors ${
-              isSaved
-                ? 'border border-white/15 bg-[#1a1a1a]/90 text-white backdrop-blur-md hover:bg-[#262626]'
-                : 'bg-white text-black hover:bg-neutral-200'
-            }`}
-          >
-            {isSaved && <Check size={12} strokeWidth={2.5} />}
-            <span>{isSaved ? 'Saved' : 'Save'}</span>
-          </button>
+          />
         </div>
       )}
     </article>

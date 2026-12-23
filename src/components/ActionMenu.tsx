@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Download, EyeOff, Link2 } from 'lucide-react'
 
 export interface ActionMenuProps {
@@ -7,6 +7,7 @@ export interface ActionMenuProps {
   onDownload: () => void
   onClose: () => void
   align?: 'left' | 'right'
+  triggerRef?: RefObject<HTMLElement | null>
 }
 
 export function ActionMenu({
@@ -15,6 +16,7 @@ export function ActionMenu({
   onDownload,
   onClose,
   align = 'left',
+  triggerRef,
 }: ActionMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [flipUp, setFlipUp] = useState(false)
@@ -36,7 +38,12 @@ export function ActionMenu({
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        !(triggerRef?.current && triggerRef.current.contains(target))
+      ) {
         onClose()
       }
     }
@@ -54,7 +61,7 @@ export function ActionMenu({
       document.removeEventListener('pointerdown', handlePointerDown, true)
       document.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [onClose])
+  }, [onClose, triggerRef])
 
   return (
     <div

@@ -2,13 +2,51 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronLeft, Info, MoreHorizontal } from 'lucide-react'
 import type { WallpaperItem } from '../data/wallpapers'
 import {
-  formatAspectRatio,
-  formatResolution,
+  type DownloadWallpaperOptions,
+  getDisplayMetadata,
   getFullPreviewUrl,
   getRelatedWallpapers,
 } from '../utils/wallpaperActions'
 import { ActionMenu } from './ActionMenu'
 import { WallpaperGrid } from './WallpaperGrid'
+
+function HorizontalFlipIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <line
+        x1="12"
+        y1="3.5"
+        x2="12"
+        y2="20.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeDasharray="2 2.5"
+        opacity="0.7"
+      />
+      <path
+        d="M9 6.25L4 17.75H9V6.25Z"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M15 6.25L20 17.75H15V6.25Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 export interface WallpaperDetailProps {
   wallpaper: WallpaperItem
@@ -20,7 +58,7 @@ export interface WallpaperDetailProps {
   onToggleSave: (wallpaper: WallpaperItem) => void
   onHide: (wallpaper: WallpaperItem) => void
   onShare: (wallpaper: WallpaperItem) => void
-  onDownload: (wallpaper: WallpaperItem) => void
+  onDownload: (wallpaper: WallpaperItem, options?: DownloadWallpaperOptions) => void
 }
 
 export function WallpaperDetail({
@@ -37,11 +75,14 @@ export function WallpaperDetail({
 }: WallpaperDetailProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [flippedWallpaperId, setFlippedWallpaperId] = useState<string | null>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const infoPopoverRef = useRef<HTMLDivElement>(null)
   const infoButtonRef = useRef<HTMLButtonElement>(null)
 
   const fullPreviewUrl = getFullPreviewUrl(wallpaper)
   const isSaved = savedIds.has(wallpaper.id)
+  const isFlipped = flippedWallpaperId === wallpaper.id
 
   const relatedWallpapers = useMemo(
     () => getRelatedWallpapers(wallpaper, allVisibleWallpapers),
@@ -97,6 +138,7 @@ export function WallpaperDetail({
         const nextIndex = (currentIndex + delta + allVisibleWallpapers.length) % allVisibleWallpapers.length
         setMenuOpen(false)
         setInfoOpen(false)
+        setFlippedWallpaperId(null)
         onSelectWallpaper(allVisibleWallpapers[nextIndex])
       }
     }
@@ -105,17 +147,22 @@ export function WallpaperDetail({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [allVisibleWallpapers, infoOpen, menuOpen, onBack, onSelectWallpaper, wallpaper.id])
 
-  const aspectRatioLabel = formatAspectRatio(wallpaper.width, wallpaper.height)
-  const resolutionLabel = formatResolution(wallpaper.width, wallpaper.height)
+  const { resolutionLabel, aspectRatioLabel, formatLabel } = useMemo(
+    () => getDisplayMetadata(wallpaper),
+    [wallpaper],
+  )
 
   const stageBoxStyle = {
     aspectRatio: `${wallpaper.width} / ${wallpaper.height}`,
     '--ar': wallpaper.aspectRatio,
   } as CSSProperties
 
+  const tooltipClass =
+    'action-tooltip absolute top-full z-30 mt-2 whitespace-nowrap rounded-lg border border-white/10 bg-[#161616]/95 px-2.5 py-1 text-[11px] font-medium tracking-[-0.01em] text-neutral-100 shadow-lg backdrop-blur-md'
+
   return (
     <div className="w-full bg-black">
-      <div className="mx-auto flex w-full items-center justify-between px-5 pt-2 pb-2 sm:px-8 md:px-12">
+      <div className="mx-auto flex w-full items-center justify-between bg-black px-5 pt-2 pb-2 sm:px-8 md:px-12">
         <button
           type="button"
           onClick={onBack}
@@ -127,23 +174,57 @@ export function WallpaperDetail({
         </button>
 
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onToggleSave(wallpaper)}
-            className={`flex h-8 cursor-pointer items-center gap-1 rounded-full px-3.5 text-xs font-medium transition-colors ${
-              isSaved
-                ? 'border border-white/15 bg-[#1a1a1a] text-white hover:bg-[#262626]'
-                : 'bg-white text-black hover:bg-neutral-200'
-            }`}
-          >
-            {isSaved && <Check size={12} strokeWidth={2.5} />}
-            <span>{isSaved ? 'Saved' : 'Save'}</span>
-          </button>
-
-          <div className="relative">
+          <div className="group relative">
             <button
               type="button"
-              aria-label="More actions"
+              aria-label={isSaved ? 'Saved' : 'Save'}
+              aria-pressed={isSaved}
+              onClick={() => onToggleSave(wallpaper)}
+              className={`flex h-8 cursor-pointer items-center justify-center rounded-full border px-3.5 text-xs font-medium text-white transition-colors ${
+                isSaved
+                  ? 'border-white/25 bg-[#222222] hover:border-white/35 hover:bg-[#2a2a2a]'
+                  : 'border-white/[0.08] bg-[#141414] hover:border-white/15 hover:bg-[#1e1e1e]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1">
+                {isSaved && <Check size={12} strokeWidth={2.5} />}
+                <span>{isSaved ? 'Saved' : 'Save'}</span>
+              </span>
+            </button>
+            <span
+              role="tooltip"
+              className={`${tooltipClass} left-1/2 -translate-x-1/2`}
+            >
+              {isSaved ? 'Saved' : 'Save'}
+            </span>
+          </div>
+
+          <div className="group relative">
+            <button
+              type="button"
+              aria-label={isFlipped ? 'Reset flip' : 'Flip horizontally'}
+              aria-pressed={isFlipped}
+              onClick={() =>
+                setFlippedWallpaperId((prev) => (prev === wallpaper.id ? null : wallpaper.id))
+              }
+              className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+                isFlipped
+                  ? 'border-white bg-white text-black hover:bg-neutral-200'
+                  : 'border-white/[0.08] bg-[#141414] text-neutral-200 hover:border-white/15 hover:bg-[#1e1e1e] hover:text-white'
+              }`}
+            >
+              <HorizontalFlipIcon />
+            </button>
+            <span role="tooltip" className={`${tooltipClass} left-1/2 -translate-x-1/2`}>
+              {isFlipped ? 'Reset flip' : 'Flip horizontally'}
+            </span>
+          </div>
+
+          <div className="group relative">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-label="More options"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => {
@@ -154,23 +235,29 @@ export function WallpaperDetail({
             >
               <MoreHorizontal size={16} strokeWidth={1.75} />
             </button>
+            {!menuOpen && (
+              <span role="tooltip" className={`${tooltipClass} right-0`}>
+                More options
+              </span>
+            )}
 
             {menuOpen && (
               <ActionMenu
                 align="right"
+                triggerRef={menuButtonRef}
                 onHide={() => onHide(wallpaper)}
                 onShare={() => onShare(wallpaper)}
-                onDownload={() => onDownload(wallpaper)}
+                onDownload={() => onDownload(wallpaper, { flipped: isFlipped })}
                 onClose={() => setMenuOpen(false)}
               />
             )}
           </div>
 
-          <div className="relative">
+          <div className="group relative">
             <button
               ref={infoButtonRef}
               type="button"
-              aria-label="Wallpaper info"
+              aria-label="Image info"
               aria-expanded={infoOpen}
               onClick={() => {
                 setMenuOpen(false)
@@ -184,6 +271,11 @@ export function WallpaperDetail({
             >
               <Info size={16} strokeWidth={1.75} />
             </button>
+            {!infoOpen && (
+              <span role="tooltip" className={`${tooltipClass} right-0`}>
+                Image info
+              </span>
+            )}
 
             {infoOpen && (
               <div
@@ -209,9 +301,7 @@ export function WallpaperDetail({
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-neutral-500">Format</dt>
-                    <dd className="font-medium text-neutral-200">
-                      {wallpaper.format} · {wallpaper.fileSizeLabel}
-                    </dd>
+                    <dd className="font-medium text-neutral-200">{formatLabel}</dd>
                   </div>
                 </dl>
 
@@ -256,7 +346,8 @@ export function WallpaperDetail({
             height={wallpaper.height}
             fetchPriority="high"
             decoding="sync"
-            className="block h-full w-full object-contain"
+            style={{ transform: isFlipped ? 'scaleX(-1)' : 'scaleX(1)' }}
+            className="block h-full w-full object-contain transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
           />
         </div>
       </section>
@@ -272,12 +363,13 @@ export function WallpaperDetail({
             onSelect={(next) => {
               setMenuOpen(false)
               setInfoOpen(false)
+              setFlippedWallpaperId(null)
               onSelectWallpaper(next)
             }}
             onToggleSave={onToggleSave}
             onHide={onHide}
             onShare={onShare}
-            onDownload={onDownload}
+            onDownload={(item) => onDownload(item)}
             eagerCount={0}
           />
         </div>

@@ -97,7 +97,7 @@ function SwappableWallpaperItem({
     <div
       ref={setCombinedRef}
       style={{ touchAction: draggable ? 'none' : undefined }}
-      className={`w-full ${isMenuOpen ? 'relative z-30' : isDropTarget ? 'relative z-20' : 'relative z-0'}`}
+      className={`w-full ${isMenuOpen ? 'relative z-30' : isDropTarget ? 'relative z-20' : 'relative'}`}
       {...(draggable ? attributes : undefined)}
       {...(draggable ? listeners : undefined)}
     >

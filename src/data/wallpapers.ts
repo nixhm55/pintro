@@ -12,6 +12,9 @@ export type WallpaperCategory =
   | 'Dreamcore & Nature'
   | 'Cars'
   | 'Retro & Classics'
+  | 'Uncategorized'
+
+export type WallpaperFormat = 'PNG' | 'JPG' | 'JPEG' | 'WEBP' | 'AVIF' | 'GIF' | 'TIFF'
 
 export interface WallpaperItem {
   id: string
@@ -26,7 +29,7 @@ export interface WallpaperItem {
   aspectRatio: number
   fileSizeBytes: number
   fileSizeLabel: string
-  format: 'PNG'
+  format: WallpaperFormat
   tags: readonly string[]
 }
 
@@ -2541,6 +2544,44 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "art",
       "fine art",
       "icons"
+    ]
+  },
+  {
+    "id": "wp-087",
+    "slug": "aegean-temple-terrace",
+    "title": "Aegean Temple Terrace",
+    "priority": 2,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/aegean-temple-terrace.webp",
+    "fullSrc": "/wallpapers/full/aegean-temple-terrace.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 8213658,
+    "fileSizeLabel": "7.8 MB",
+    "format": "PNG",
+    "tags": [
+      "ancient",
+      "greek",
+      "greece",
+      "classical",
+      "goddess",
+      "temple",
+      "terrace",
+      "columns",
+      "marble",
+      "architecture",
+      "sea",
+      "ocean",
+      "sunset",
+      "silver",
+      "red",
+      "mythology",
+      "historical",
+      "portrait",
+      "portraits",
+      "fine art",
+      "cinematic"
     ]
   }
 ] as const
