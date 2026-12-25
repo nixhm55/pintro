@@ -16,22 +16,28 @@ const GENERIC_TAGS = new Set([
 
 const preloadedPreviewSlugs = new Set<string>()
 
-function getPreviewUrlBySlug(slug: string): string {
-  return `/wallpapers/previews/${encodeURIComponent(slug)}.webp`
+function getPreviewUrlBySlug(slug: string, versionQuery = ''): string {
+  return `/wallpapers/previews/${encodeURIComponent(slug)}.webp${versionQuery}`
+}
+
+function extractVersionQuery(src: string): string {
+  const idx = src.indexOf('?')
+  return idx >= 0 ? src.slice(idx) : ''
 }
 
 export function getFullPreviewUrl(wallpaper: WallpaperItem): string {
-  return getPreviewUrlBySlug(wallpaper.slug)
+  return getPreviewUrlBySlug(wallpaper.slug, extractVersionQuery(wallpaper.thumbSrc))
 }
 
-export function preloadWallpaperPreview(slug: string): void {
-  if (typeof window === 'undefined' || !slug || preloadedPreviewSlugs.has(slug)) {
+export function preloadWallpaperPreview(slug: string, versionQuery = ''): void {
+  const key = `${slug}${versionQuery}`
+  if (typeof window === 'undefined' || !slug || preloadedPreviewSlugs.has(key)) {
     return
   }
-  preloadedPreviewSlugs.add(slug)
+  preloadedPreviewSlugs.add(key)
   const img = new Image()
   img.decoding = 'async'
-  img.src = getPreviewUrlBySlug(slug)
+  img.src = getPreviewUrlBySlug(slug, versionQuery)
 }
 
 export interface DownloadWallpaperOptions {

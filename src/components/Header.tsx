@@ -1,3 +1,4 @@
+import type { SearchSuggestion } from '../utils/searchEngine'
 import { SearchBar } from './SearchBar'
 import { TagBar } from './TagBar'
 
@@ -5,7 +6,9 @@ export interface HeaderProps {
   searchQuery: string
   activeTag: string
   showTagBar?: boolean
+  suggestions?: readonly SearchSuggestion[]
   onSearchChange: (value: string) => void
+  onSelectSuggestion?: (suggestion: SearchSuggestion) => void
   onSelectTag: (tag: string) => void
   onHomeReset: () => void
 }
@@ -14,7 +17,9 @@ export function Header({
   searchQuery,
   activeTag,
   showTagBar = true,
+  suggestions = [],
   onSearchChange,
+  onSelectSuggestion,
   onSelectTag,
   onHomeReset,
 }: HeaderProps) {
@@ -38,7 +43,12 @@ export function Header({
         </div>
 
         <div className="w-full">
-          <SearchBar value={searchQuery} onChange={onSearchChange} />
+          <SearchBar
+            value={searchQuery}
+            onChange={onSearchChange}
+            suggestions={suggestions}
+            onSelectSuggestion={onSelectSuggestion}
+          />
         </div>
 
         <div className="hidden sm:block" aria-hidden="true" />

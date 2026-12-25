@@ -1,5 +1,5 @@
-import { type FocusEvent, useState } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { type FocusEvent, useRef, useState } from 'react'
+import { Check, MoreHorizontal } from 'lucide-react'
 import type { WallpaperItem } from '../data/wallpapers'
 import { preloadWallpaperPreview } from '../utils/wallpaperActions'
 import { ActionMenu } from './ActionMenu'
@@ -13,7 +13,10 @@ export interface WallpaperCardProps {
   isDragging?: boolean
   isDropTarget?: boolean
   draggable?: boolean
+  editMode?: boolean
+  isSelected?: boolean
   onSelect: (wallpaper: WallpaperItem) => void
+  onToggleSelect?: (wallpaper: WallpaperItem) => void
   onToggleSave: (wallpaper: WallpaperItem) => void
   onToggleMenu: (wallpaperId: string | null) => void
   onHide: (wallpaper: WallpaperItem) => void
@@ -29,7 +32,10 @@ export function WallpaperCard({
   isDragging = false,
   isDropTarget = false,
   draggable = false,
+  editMode = false,
+  isSelected = false,
   onSelect,
+  onToggleSelect,
   onToggleSave,
   onToggleMenu,
   onHide,
@@ -39,9 +45,12 @@ export function WallpaperCard({
   const [loaded, setLoaded] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
   const [isFocused, setIsFocused] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
 
   const handlePreload = () => {
-    preloadWallpaperPreview(wallpaper.slug)
+    const queryIdx = wallpaper.thumbSrc.indexOf('?')
+    const versionQuery = queryIdx >= 0 ? wallpaper.thumbSrc.slice(queryIdx) : ''
+    preloadWallpaperPreview(wallpaper.slug, versionQuery)
   }
 
   const handleBlur = (event: FocusEvent<HTMLElement>) => {
@@ -50,9 +59,21 @@ export function WallpaperCard({
     }
   }
 
+  const handleCardActivate = () => {
+    if (editMode) {
+      onToggleSelect?.(wallpaper)
+      return
+    }
+    onSelect(wallpaper)
+  }
+
   const snapshotId = `card-${wallpaper.id}`
   const isGlassEligible =
-    loaded && !isDragging && !isDropTarget && (isHovered || isFocused || isMenuOpen)
+    !editMode &&
+    loaded &&
+    !isDragging &&
+    !isDropTarget &&
+    (isHovered || isFocused || isMenuOpen)
 
   return (
     <article
@@ -66,22 +87,25 @@ export function WallpaperCard({
           ? 'opacity-30 ring-1 ring-white/25'
           : isDropTarget
             ? 'scale-[0.985] ring-2 ring-white shadow-[0_0_24px_rgba(255,255,255,0.35)]'
-            : ''
+            : editMode && isSelected
+              ? 'ring-2 ring-white'
+              : ''
       }`}
     >
       <div
         role="button"
         tabIndex={0}
-        aria-label={wallpaper.title}
+        aria-label={editMode ? `Select ${wallpaper.title}` : wallpaper.title}
+        aria-pressed={editMode ? isSelected : undefined}
         data-liquid-snapshot={snapshotId}
         onPointerEnter={handlePreload}
         onFocus={handlePreload}
         onTouchStart={handlePreload}
-        onClick={() => onSelect(wallpaper)}
+        onClick={handleCardActivate}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            onSelect(wallpaper)
+            handleCardActivate()
           }
         }}
         style={{ aspectRatio: `${wallpaper.width} / ${wallpaper.height}` }}
@@ -110,19 +134,42 @@ export function WallpaperCard({
           />
         )}
 
-        <div
-          data-liquid-ignore=""
-          className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/55 via-black/15 to-transparent transition-opacity duration-150 ${
-            isDragging || isDropTarget
-              ? 'opacity-0'
-              : isMenuOpen
-                ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-          }`}
-        />
+        {editMode && isSelected && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-white/[0.12]"
+          />
+        )}
+
+        {!editMode && (
+          <div
+            data-liquid-ignore=""
+            className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/55 via-black/15 to-transparent transition-opacity duration-150 ${
+              isDragging || isDropTarget
+                ? 'opacity-0'
+                : isMenuOpen
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+            }`}
+          />
+        )}
       </div>
 
-      {!isDragging && (
+      {editMode && !isDragging && (
+        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20">
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-full border transition-colors ${
+              isSelected
+                ? 'border-white bg-white text-black shadow-md'
+                : 'border-white/55 bg-black/55 text-transparent backdrop-blur-sm group-hover:border-white'
+            }`}
+          >
+            <Check size={13} strokeWidth={2.75} />
+          </span>
+        </div>
+      )}
+
+      {!editMode && !isDragging && (
         <div
           data-liquid-ignore=""
           className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2.5 ${
@@ -133,6 +180,7 @@ export function WallpaperCard({
         >
           <div className="pointer-events-auto relative z-20">
             <button
+              ref={menuButtonRef}
               type="button"
               aria-label={`More actions for ${wallpaper.title}`}
               aria-haspopup="menu"
@@ -150,6 +198,7 @@ export function WallpaperCard({
             {isMenuOpen && (
               <ActionMenu
                 align="left"
+                triggerRef={menuButtonRef}
                 onHide={() => onHide(wallpaper)}
                 onShare={() => onShare(wallpaper)}
                 onDownload={() => onDownload(wallpaper)}

@@ -1,6 +1,33 @@
 // Managed wallpaper catalog (60 original + 26 new 4K wallpapers).
 import layoutConfig from './layoutConfig.json'
 
+export const SITE_CATEGORIES = [
+  'Dark Fantasy',
+  'Art',
+  'Motion',
+  'Dreamcore',
+  'Horses',
+  'Ancient',
+  'Knights',
+  'Samurai',
+  'Warriors',
+  'Portraits',
+  'Monochrome',
+  'Icons',
+  'Cinema',
+  'Luxury',
+  'Cars',
+  'Nature',
+  'Architecture',
+  'Minimal',
+  'Retro',
+  'Surreal',
+  'Fine Art',
+  'Space',
+] as const
+
+export type SiteCategory = (typeof SITE_CATEGORIES)[number]
+
 export type WallpaperCategory =
   | 'Dark Fantasy'
   | 'Horses & Riders'
@@ -31,6 +58,11 @@ export interface WallpaperItem {
   fileSizeLabel: string
   format: WallpaperFormat
   tags: readonly string[]
+  keywords?: readonly string[]
+  searchTerms?: readonly string[]
+  artist?: string
+  dominantColors?: readonly string[]
+  mood?: readonly string[]
 }
 
 export interface LayoutConfig {
@@ -124,7 +156,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "clouds",
       "sky",
       "classical",
-      "art",
       "angels",
       "fine art",
       "surreal",
@@ -267,7 +298,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "sand",
       "dunes",
       "minimal",
-      "art",
       "monochrome",
       "fine art",
       "nature"
@@ -876,7 +906,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "sand",
       "dunes",
       "minimal",
-      "art",
       "fine art",
       "nature",
       "monochrome"
@@ -1007,7 +1036,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "historical",
       "painting",
       "classical",
-      "art",
       "crowd",
       "fine art",
       "vintage",
@@ -1484,7 +1512,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "portrait",
       "cinematic",
       "moody",
-      "art",
       "dramatic",
       "portraits",
       "fine art",
@@ -1704,7 +1731,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "baroque",
       "clouds",
       "sky",
-      "art",
       "fine art",
       "surreal",
       "gold",
@@ -1739,7 +1765,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "surreal",
       "nature",
       "motion",
-      "art",
       "dreamcore"
     ]
   },
@@ -1811,7 +1836,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "dreamcore",
       "nature",
       "aesthetic",
-      "art",
       "motion"
     ]
   },
@@ -1872,7 +1896,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "asian",
       "japanese",
       "chinese",
-      "art",
       "fine art",
       "nature",
       "traditional"
@@ -1938,7 +1961,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "engraving",
       "etching",
       "illustration",
-      "art",
       "fine art",
       "nature",
       "motion",
@@ -2007,7 +2029,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "crimson",
       "canyon",
       "illustration",
-      "art",
       "fine art",
       "surreal",
       "cinematic",
@@ -2043,7 +2064,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "armor",
       "dark fantasy",
       "motion",
-      "art",
       "fine art",
       "blue",
       "orange"
@@ -2073,7 +2093,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "wings",
       "motion",
       "minimal",
-      "art",
       "fine art",
       "surreal",
       "nature",
@@ -2250,7 +2269,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "crimson",
       "gold",
       "painting",
-      "art",
       "fine art",
       "surreal",
       "dark fantasy",
@@ -2285,8 +2303,7 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "dark fantasy",
       "minimal",
       "surreal",
-      "nature",
-      "art"
+      "nature"
     ]
   },
   {
@@ -2317,8 +2334,7 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "surreal",
       "dark fantasy",
       "cinema",
-      "cinematic",
-      "art"
+      "cinematic"
     ]
   },
   {
@@ -2348,8 +2364,7 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "surreal",
       "dreamcore",
       "minimal",
-      "gold",
-      "art"
+      "gold"
     ]
   },
   {
@@ -2358,13 +2373,13 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "title": "Fallen Angel Gaze",
     "priority": 2,
     "category": "Art & Architecture",
-    "thumbSrc": "/wallpapers/thumbs/fallen-angel-gaze.webp",
+    "thumbSrc": "/wallpapers/thumbs/fallen-angel-gaze.webp?v=2",
     "fullSrc": "/wallpapers/full/fallen-angel-gaze.png",
-    "width": 4080,
-    "height": 2295,
+    "width": 2720,
+    "height": 1530,
     "aspectRatio": 1.7778,
-    "fileSizeBytes": 17162503,
-    "fileSizeLabel": "16.4 MB",
+    "fileSizeBytes": 8647951,
+    "fileSizeLabel": "8.2 MB",
     "format": "PNG",
     "tags": [
       "ancient",
@@ -2378,7 +2393,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "eye",
       "portrait",
       "portraits",
-      "art",
       "fine art",
       "surreal",
       "retro",
@@ -2426,13 +2440,13 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "title": "Angel and Shadow",
     "priority": 2,
     "category": "Art & Architecture",
-    "thumbSrc": "/wallpapers/thumbs/angel-and-shadow.webp",
+    "thumbSrc": "/wallpapers/thumbs/angel-and-shadow.webp?v=2",
     "fullSrc": "/wallpapers/full/angel-and-shadow.png",
-    "width": 4080,
-    "height": 2295,
+    "width": 2720,
+    "height": 1530,
     "aspectRatio": 1.7778,
-    "fileSizeBytes": 13413149,
-    "fileSizeLabel": "12.8 MB",
+    "fileSizeBytes": 7430332,
+    "fileSizeLabel": "7.1 MB",
     "format": "PNG",
     "tags": [
       "ancient",
@@ -2446,7 +2460,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "painting",
       "wings",
       "clouds",
-      "art",
       "fine art",
       "dark fantasy",
       "surreal"
@@ -2476,7 +2489,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "minimal",
       "blue",
       "nature",
-      "art",
       "fine art",
       "dreamcore",
       "surreal",
@@ -2511,7 +2523,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "relief",
       "minimal",
       "aesthetic",
-      "art",
       "icons"
     ]
   },
@@ -2541,7 +2552,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "leopard",
       "botanical",
       "aesthetic",
-      "art",
       "fine art",
       "icons"
     ]
@@ -2582,6 +2592,265 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "portraits",
       "fine art",
       "cinematic"
+    ]
+  },
+  {
+    "id": "wp-088",
+    "slug": "the-last-supper",
+    "title": "The Last Supper",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/the-last-supper.webp",
+    "fullSrc": "/wallpapers/full/the-last-supper.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 8152477,
+    "fileSizeLabel": "7.8 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "leonardo da vinci",
+      "renaissance",
+      "painting",
+      "classical",
+      "fresco",
+      "historical",
+      "ancient",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-089",
+    "slug": "flower-boy",
+    "title": "Flower Boy",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/flower-boy.webp",
+    "fullSrc": "/wallpapers/full/flower-boy.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 7956685,
+    "fileSizeLabel": "7.6 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "eric white",
+      "tyler the creator",
+      "flower boy",
+      "sunflowers",
+      "bees",
+      "oil painting",
+      "painting",
+      "nature",
+      "surreal",
+      "dreamcore",
+      "icons"
+    ]
+  },
+  {
+    "id": "wp-090",
+    "slug": "the-creation-of-adam",
+    "title": "The Creation of Adam",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/the-creation-of-adam.webp",
+    "fullSrc": "/wallpapers/full/the-creation-of-adam.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 7610025,
+    "fileSizeLabel": "7.3 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "michelangelo",
+      "renaissance",
+      "sistine chapel",
+      "fresco",
+      "painting",
+      "classical",
+      "historical",
+      "ancient",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-091",
+    "slug": "the-school-of-athens",
+    "title": "The School of Athens",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/the-school-of-athens.webp",
+    "fullSrc": "/wallpapers/full/the-school-of-athens.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 8823819,
+    "fileSizeLabel": "8.4 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "raphael",
+      "renaissance",
+      "fresco",
+      "painting",
+      "classical",
+      "architecture",
+      "historical",
+      "ancient",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-092",
+    "slug": "wanderer-above-the-sea-of-fog",
+    "title": "Wanderer above the Sea of Fog",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/wanderer-above-the-sea-of-fog.webp",
+    "fullSrc": "/wallpapers/full/wanderer-above-the-sea-of-fog.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 6925081,
+    "fileSizeLabel": "6.6 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "caspar david friedrich",
+      "romanticism",
+      "painting",
+      "classical",
+      "mountains",
+      "fog",
+      "nature",
+      "landscape",
+      "atmospheric",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-093",
+    "slug": "the-great-wave-off-kanagawa",
+    "title": "The Great Wave off Kanagawa",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/the-great-wave-off-kanagawa.webp",
+    "fullSrc": "/wallpapers/full/the-great-wave-off-kanagawa.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 8280285,
+    "fileSizeLabel": "7.9 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "katsushika hokusai",
+      "hokusai",
+      "ukiyo-e",
+      "woodblock",
+      "japanese",
+      "wave",
+      "ocean",
+      "nature",
+      "motion",
+      "classical",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-094",
+    "slug": "girl-with-a-pearl-earring",
+    "title": "Girl with a Pearl Earring",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/girl-with-a-pearl-earring.webp",
+    "fullSrc": "/wallpapers/full/girl-with-a-pearl-earring.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 7345270,
+    "fileSizeLabel": "7.0 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "johannes vermeer",
+      "vermeer",
+      "dutch golden age",
+      "oil painting",
+      "painting",
+      "portrait",
+      "portraits",
+      "classical",
+      "icons",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-095",
+    "slug": "mona-lisa",
+    "title": "Mona Lisa",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/mona-lisa.webp",
+    "fullSrc": "/wallpapers/full/mona-lisa.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 7693692,
+    "fileSizeLabel": "7.3 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "leonardo da vinci",
+      "renaissance",
+      "oil painting",
+      "painting",
+      "portrait",
+      "portraits",
+      "classical",
+      "icons",
+      "masterpiece"
+    ]
+  },
+  {
+    "id": "wp-096",
+    "slug": "the-starry-night",
+    "title": "The Starry Night",
+    "priority": 1,
+    "category": "Art & Architecture",
+    "thumbSrc": "/wallpapers/thumbs/the-starry-night.webp",
+    "fullSrc": "/wallpapers/full/the-starry-night.png",
+    "width": 2720,
+    "height": 1530,
+    "aspectRatio": 1.7778,
+    "fileSizeBytes": 9706765,
+    "fileSizeLabel": "9.3 MB",
+    "format": "PNG",
+    "tags": [
+      "art",
+      "fine art",
+      "vincent van gogh",
+      "van gogh",
+      "post-impressionism",
+      "oil painting",
+      "painting",
+      "night",
+      "stars",
+      "space",
+      "nature",
+      "dreamcore",
+      "masterpiece"
     ]
   }
 ] as const

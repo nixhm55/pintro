@@ -8,30 +8,9 @@ import {
   glassValue,
 } from '@samasante/liquid-glass'
 
-const CURATED_TAGS = [
-  'All',
-  'Dark Fantasy',
-  'Motion',
-  'Dreamcore',
-  'Horses',
-  'Ancient',
-  'Knights',
-  'Samurai',
-  'Warriors',
-  'Portraits',
-  'Monochrome',
-  'Icons',
-  'Cinema',
-  'Luxury',
-  'Cars',
-  'Nature',
-  'Architecture',
-  'Minimal',
-  'Retro',
-  'Surreal',
-  'Fine Art',
-  'Space',
-] as const
+import { SITE_CATEGORIES } from '../data/wallpapers'
+
+const CURATED_TAGS = ['All', ...SITE_CATEGORIES] as const
 
 export interface TagBarProps {
   activeTag: string

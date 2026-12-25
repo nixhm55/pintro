@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CategoryPickerModal } from './components/CategoryPickerModal'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { LocalUploadModal } from './components/LocalUploadModal'
-import { Toast, type ToastMessage } from './components/Toast'
 import { WallpaperDetail } from './components/WallpaperDetail'
 import { WallpaperGrid } from './components/WallpaperGrid'
 import {
@@ -12,7 +12,12 @@ import {
   type WallpaperItem,
 } from './data/wallpapers'
 import {
-  computeTarget4KDimensions,
+  getSearchSuggestions,
+  normalizeSearchText,
+  type SearchSuggestion,
+  searchWallpapers,
+} from './utils/searchEngine'
+import {
   type DownloadWallpaperOptions,
   downloadWallpaper,
   shareWallpaper,
@@ -25,30 +30,7 @@ const IS_LOCALHOST_DEV =
   typeof window !== 'undefined' &&
   ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
 
-function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-}
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function getTokenVariants(token: string): string[] {
-  const variants = [token]
-  if (token.length > 4 && token.endsWith('ies')) {
-    variants.push(`${token.slice(0, -3)}y`)
-  } else if (token.length > 3 && token.endsWith('es')) {
-    variants.push(token.slice(0, -2))
-    variants.push(token.slice(0, -1))
-  } else if (token.length > 3 && token.endsWith('s')) {
-    variants.push(token.slice(0, -1))
-  }
-  return variants
-}
 
 function readInitialSavedIds(): Set<string> {
   if (typeof window === 'undefined') return new Set()
@@ -88,7 +70,7 @@ function setSlugInUrl(slug: string | null, replace = false): void {
 }
 
 async function persistLayoutConfig(order: readonly string[], locked: boolean): Promise<boolean> {
-  if (!IS_DEV) return false
+  if (!IS_LOCALHOST_DEV) return false
   try {
     const response = await fetch('/__pintro/fix-layout', {
       method: 'POST',
@@ -107,47 +89,23 @@ export function App() {
   const [activeSlug, setActiveSlug] = useState<string | null>(() => getSlugFromUrl())
   const [savedIds, setSavedIds] = useState<Set<string>>(() => readInitialSavedIds())
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set())
-  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [catalog, setCatalog] = useState<readonly WallpaperItem[]>(() => WALLPAPERS)
   const [order, setOrder] = useState<string[]>(() => WALLPAPERS.map((item) => item.id))
   const [isLocked, setIsLocked] = useState<boolean>(() =>
-    IS_DEV ? INITIAL_LAYOUT_CONFIG.locked : true,
+    IS_LOCALHOST_DEV ? INITIAL_LAYOUT_CONFIG.locked : true,
   )
   const [isFixing, setIsFixing] = useState<boolean>(false)
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false)
 
+  // Localhost-only context-aware Edit/Manage mode state
+  const [isEditMode, setIsEditMode] = useState<boolean>(false)
+  const [editSelectedIds, setEditSelectedIds] = useState<Set<string>>(() => new Set())
+  const [isMutating, setIsMutating] = useState<boolean>(false)
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false)
+  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState<boolean>(false)
+
   const gridScrollYRef = useRef<number>(0)
-  const toastTimerRef = useRef<number | null>(null)
-
-  const showToast = useCallback(
-    (
-      text: string,
-      options?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
-    ) => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current)
-      }
-      setToast({
-        id: Date.now(),
-        text,
-        actionLabel: options?.actionLabel,
-        onAction: options?.onAction,
-      })
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null)
-        toastTimerRef.current = null
-      }, options?.durationMs ?? 3600)
-    },
-    [],
-  )
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current)
-      }
-    }
-  }, [])
+  const replaceInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     try {
@@ -165,38 +123,14 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  // Hidden dev-only re-unlock escape hatch (Shift + Alt + E)
-  useEffect(() => {
-    if (!IS_DEV) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const activeTagEl = document.activeElement?.tagName
-      if (activeTagEl === 'INPUT' || activeTagEl === 'TEXTAREA') return
-
-      if (
-        event.shiftKey &&
-        event.altKey &&
-        (event.code === 'KeyE' || event.key.toLowerCase() === 'e')
-      ) {
-        event.preventDefault()
-        setIsLocked((prevLocked) => {
-          if (!prevLocked) return prevLocked
-          void persistLayoutConfig(order, false)
-          showToast('Arrange mode unlocked')
-          return false
-        })
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [order, showToast])
-
-  // Hidden localhost-only bulk lossless upload modal (Option + Shift + S)
+  // Localhost-only admin shortcuts:
+  // Option + Shift + A -> Add New Photo (LocalUploadModal)
+  // Option + Shift + R -> Rearrange Mode (Drag-and-drop + Fix)
+  // Option + Shift + E -> Context-Aware Edit/Manage Mode
   useEffect(() => {
     if (!IS_LOCALHOST_DEV) return
 
-    const handleUploadShortcut = (event: KeyboardEvent) => {
+    const handleAdminShortcuts = (event: KeyboardEvent) => {
       const activeEl = document.activeElement as HTMLElement | null
       if (
         activeEl &&
@@ -207,15 +141,69 @@ export function App() {
         return
       }
 
-      if (event.altKey && event.shiftKey && event.code === 'KeyS') {
+      if (
+        event.key === 'Escape' &&
+        isEditMode &&
+        !isDeleteConfirmOpen &&
+        !isCategoryPickerOpen &&
+        !isMutating
+      ) {
+        event.preventDefault()
+        setIsEditMode(false)
+        setEditSelectedIds(new Set())
+        return
+      }
+
+      if (!event.altKey || !event.shiftKey) return
+
+      // Option + Shift + A: Add New Photo
+      if (event.code === 'KeyA') {
         event.preventDefault()
         setIsUploadModalOpen((prev) => !prev)
+        return
+      }
+
+      // Option + Shift + R: Rearrange Mode
+      if (event.code === 'KeyR') {
+        event.preventDefault()
+        setIsEditMode(false)
+        setEditSelectedIds(new Set())
+        setIsDeleteConfirmOpen(false)
+        setIsCategoryPickerOpen(false)
+        setIsLocked((prevLocked) => {
+          if (!prevLocked) return prevLocked
+          void persistLayoutConfig(order, false)
+          return false
+        })
+        return
+      }
+
+      // Option + Shift + E: Context-Aware Edit/Manage Mode
+      if (event.code === 'KeyE') {
+        event.preventDefault()
+        if (activeSlug) {
+          setActiveSlug(null)
+          setSlugInUrl(null)
+        }
+        setIsLocked(true)
+        setIsUploadModalOpen(false)
+        setIsDeleteConfirmOpen(false)
+        setIsCategoryPickerOpen(false)
+        setEditSelectedIds(new Set())
+        setIsEditMode((prev) => !prev)
       }
     }
 
-    window.addEventListener('keydown', handleUploadShortcut)
-    return () => window.removeEventListener('keydown', handleUploadShortcut)
-  }, [])
+    window.addEventListener('keydown', handleAdminShortcuts)
+    return () => window.removeEventListener('keydown', handleAdminShortcuts)
+  }, [
+    activeSlug,
+    isCategoryPickerOpen,
+    isDeleteConfirmOpen,
+    isEditMode,
+    isMutating,
+    order,
+  ])
 
   const handleLocalUploaded = useCallback((item: WallpaperItem) => {
     setCatalog((prev) => {
@@ -230,36 +218,27 @@ export function App() {
     [catalog, order],
   )
 
+  const visibleCatalog = useMemo(
+    () => orderedWallpapers.filter((wallpaper) => !hiddenIds.has(wallpaper.id)),
+    [orderedWallpapers, hiddenIds],
+  )
+
   const filteredWallpapers = useMemo(() => {
-    const normalizedQuery = normalizeSearchText(searchQuery)
-    const tokens = normalizedQuery.split(/\s+/).filter(Boolean)
     const normalizedActiveTag = activeTag === 'All' ? null : normalizeSearchText(activeTag)
-
-    return orderedWallpapers.filter((wallpaper) => {
-      if (hiddenIds.has(wallpaper.id)) return false
-
-      if (normalizedActiveTag) {
-        const hasExactTag = wallpaper.tags.some(
-          (tag) => normalizeSearchText(tag) === normalizedActiveTag,
+    const tagFiltered = normalizedActiveTag
+      ? visibleCatalog.filter((wallpaper) =>
+          wallpaper.tags.some((tag) => normalizeSearchText(tag) === normalizedActiveTag),
         )
-        if (!hasExactTag) return false
-      }
+      : visibleCatalog
 
-      if (tokens.length === 0) return true
+    if (searchQuery.trim().length === 0) return tagFiltered
+    return searchWallpapers(tagFiltered, searchQuery)
+  }, [visibleCatalog, searchQuery, activeTag])
 
-      const searchable = normalizeSearchText(
-        `${wallpaper.title} ${wallpaper.slug.replace(/-/g, ' ')} ${wallpaper.tags.join(' ')}`,
-      )
-
-      return tokens.every((token) => {
-        const variants = getTokenVariants(token)
-        return variants.some((variant) => {
-          const wordStartPattern = new RegExp(`(^|[^a-z0-9])${escapeRegExp(variant)}`)
-          return wordStartPattern.test(searchable)
-        })
-      })
-    })
-  }, [orderedWallpapers, searchQuery, activeTag, hiddenIds])
+  const searchSuggestions = useMemo(
+    () => getSearchSuggestions(visibleCatalog, searchQuery, 6),
+    [visibleCatalog, searchQuery],
+  )
 
   const activeWallpaper = useMemo(() => {
     if (!activeSlug) return null
@@ -268,12 +247,190 @@ export function App() {
     )
   }, [activeSlug, orderedWallpapers, hiddenIds])
 
+  const existingIdsInActiveCategory = useMemo(() => {
+    if (activeTag === 'All') return new Set<string>()
+    const normalizedTag = normalizeSearchText(activeTag)
+    const ids = new Set<string>()
+    for (const item of orderedWallpapers) {
+      if (item.tags.some((tag) => normalizeSearchText(tag) === normalizedTag)) {
+        ids.add(item.id)
+      }
+    }
+    return ids
+  }, [activeTag, orderedWallpapers])
+
   const isArrangeActive =
-    IS_DEV &&
+    IS_LOCALHOST_DEV &&
     !isLocked &&
+    !isEditMode &&
     !activeWallpaper &&
     searchQuery.trim().length === 0 &&
     activeTag === 'All'
+
+  const handleToggleEditSelect = useCallback((wallpaper: WallpaperItem) => {
+    setEditSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(wallpaper.id)) {
+        next.delete(wallpaper.id)
+      } else {
+        next.add(wallpaper.id)
+      }
+      return next
+    })
+  }, [])
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!IS_LOCALHOST_DEV || isMutating || editSelectedIds.size === 0) return
+    const ids = Array.from(editSelectedIds)
+    setIsMutating(true)
+    try {
+      const response = await fetch('/__pintro/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      })
+      const payload = (await response.json()) as {
+        ok?: boolean
+        deletedIds?: string[]
+        tigrisSynced?: boolean
+        error?: string
+      }
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error ?? 'Delete failed')
+      }
+
+      const deletedSet = new Set(payload.deletedIds ?? ids)
+      setCatalog((prev) => prev.filter((item) => !deletedSet.has(item.id)))
+      setOrder((prev) => prev.filter((id) => !deletedSet.has(id)))
+      setSavedIds((prev) => {
+        const next = new Set(prev)
+        for (const id of deletedSet) next.delete(id)
+        return next
+      })
+      setHiddenIds((prev) => {
+        const next = new Set(prev)
+        for (const id of deletedSet) next.delete(id)
+        return next
+      })
+      setEditSelectedIds(new Set())
+      setIsDeleteConfirmOpen(false)
+    } catch {
+      // Keep modal open on failure
+    } finally {
+      setIsMutating(false)
+    }
+  }, [editSelectedIds, isMutating])
+
+  const handleReplaceFileChosen = useCallback(
+    async (file: File) => {
+      if (!IS_LOCALHOST_DEV || isMutating || editSelectedIds.size !== 1) return
+      const targetId = Array.from(editSelectedIds)[0]
+      setIsMutating(true)
+
+      try {
+        const formData = new FormData()
+        formData.append('id', targetId)
+        formData.append('file', file, file.name)
+
+        const response = await fetch('/__pintro/replace', {
+          method: 'POST',
+          body: formData,
+        })
+        const payload = (await response.json()) as {
+          ok?: boolean
+          item?: WallpaperItem
+          tigrisSynced?: boolean
+          error?: string
+        }
+        if (!response.ok || !payload.ok || !payload.item) {
+          throw new Error(payload.error ?? 'Replace failed')
+        }
+
+        const updatedItem = payload.item
+        setCatalog((prev) =>
+          prev.map((item) => (item.id === updatedItem.id ? updatedItem : item)),
+        )
+        setEditSelectedIds(new Set())
+      } catch {
+        // Ignore replace failure silently
+      } finally {
+        setIsMutating(false)
+      }
+    },
+    [editSelectedIds, isMutating],
+  )
+
+  const handleCategoryRemove = useCallback(async () => {
+    if (!IS_LOCALHOST_DEV || isMutating || activeTag === 'All' || editSelectedIds.size === 0) {
+      return
+    }
+    const ids = Array.from(editSelectedIds)
+    setIsMutating(true)
+    try {
+      const response = await fetch('/__pintro/category-membership', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: activeTag,
+          action: 'remove',
+          ids,
+        }),
+      })
+      const payload = (await response.json()) as {
+        ok?: boolean
+        updatedItems?: WallpaperItem[]
+        error?: string
+      }
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error ?? 'Remove from category failed')
+      }
+
+      const updatedById = new Map((payload.updatedItems ?? []).map((item) => [item.id, item]))
+      setCatalog((prev) => prev.map((item) => updatedById.get(item.id) ?? item))
+      setEditSelectedIds(new Set())
+    } catch {
+      // Ignore category remove failure silently
+    } finally {
+      setIsMutating(false)
+    }
+  }, [activeTag, editSelectedIds, isMutating])
+
+  const handleCategoryAddConfirm = useCallback(
+    async (selectedIds: string[]) => {
+      if (!IS_LOCALHOST_DEV || isMutating || activeTag === 'All' || selectedIds.length === 0) {
+        return
+      }
+      setIsMutating(true)
+      try {
+        const response = await fetch('/__pintro/category-membership', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category: activeTag,
+            action: 'add',
+            ids: selectedIds,
+          }),
+        })
+        const payload = (await response.json()) as {
+          ok?: boolean
+          updatedItems?: WallpaperItem[]
+          error?: string
+        }
+        if (!response.ok || !payload.ok) {
+          throw new Error(payload.error ?? 'Add to category failed')
+        }
+
+        const updatedById = new Map((payload.updatedItems ?? []).map((item) => [item.id, item]))
+        setCatalog((prev) => prev.map((item) => updatedById.get(item.id) ?? item))
+        setIsCategoryPickerOpen(false)
+      } catch {
+        // Ignore category add failure silently
+      } finally {
+        setIsMutating(false)
+      }
+    },
+    [activeTag, isMutating],
+  )
 
   const handleReorder = useCallback((visibleReorderedIds: string[]) => {
     setOrder((prevOrder) => {
@@ -286,22 +443,20 @@ export function App() {
   }, [])
 
   const handleFixLayout = useCallback(() => {
-    if (!IS_DEV || isFixing) return
+    if (!IS_LOCALHOST_DEV || isFixing) return
     setIsFixing(true)
     void persistLayoutConfig(order, true).then((ok) => {
       setIsFixing(false)
       if (ok) {
         setIsLocked(true)
-        showToast('Layout fixed permanently')
-      } else {
-        showToast('Could not save layout')
       }
     })
-  }, [isFixing, order, showToast])
+  }, [isFixing, order])
 
   const handleHomeReset = useCallback(() => {
     setSearchQuery('')
     setActiveTag('All')
+    setEditSelectedIds(new Set())
     if (activeSlug) {
       setActiveSlug(null)
       setSlugInUrl(null)
@@ -315,6 +470,7 @@ export function App() {
         if (tag === 'All') return 'All'
         return prev === tag ? 'All' : tag
       })
+      setEditSelectedIds(new Set())
       if (activeSlug) {
         setActiveSlug(null)
         setSlugInUrl(null)
@@ -323,7 +479,6 @@ export function App() {
     },
     [activeSlug],
   )
-
 
   const handleOpenWallpaper = useCallback(
     (wallpaper: WallpaperItem) => {
@@ -394,52 +549,20 @@ export function App() {
         setActiveSlug(null)
         setSlugInUrl(null, true)
       }
-
-      showToast('Wallpaper hidden', {
-        actionLabel: 'Undo',
-        onAction: () => {
-          setHiddenIds((prev) => {
-            const next = new Set(prev)
-            next.delete(wallpaper.id)
-            return next
-          })
-        },
-      })
     },
-    [activeSlug, showToast],
+    [activeSlug],
   )
 
-  const handleShare = useCallback(
-    (wallpaper: WallpaperItem) => {
-      void shareWallpaper(wallpaper).then((copied) => {
-        showToast(copied ? 'Link copied' : 'Unable to copy link')
-      })
-    },
-    [showToast],
-  )
+  const handleShare = useCallback((wallpaper: WallpaperItem) => {
+    void shareWallpaper(wallpaper)
+  }, [])
 
   const handleDownload = useCallback(
     (wallpaper: WallpaperItem, options?: DownloadWallpaperOptions) => {
       const flipped = Boolean(options?.flipped)
-      const { isUpscaled } = computeTarget4KDimensions(wallpaper.width, wallpaper.height)
-
-      if (!flipped && !isUpscaled) {
-        void downloadWallpaper(wallpaper)
-        return
-      }
-
-      showToast(flipped ? 'Preparing flipped 4K PNG...' : 'Preparing 4K PNG...', {
-        durationMs: 25000,
-      })
-      void downloadWallpaper(wallpaper, { flipped }).then((ok) => {
-        if (flipped) {
-          showToast(ok ? 'Flipped 4K PNG ready' : 'Unable to prepare flipped PNG')
-        } else {
-          showToast(ok ? '4K PNG ready' : 'Unable to prepare 4K PNG')
-        }
-      })
+      void downloadWallpaper(wallpaper, { flipped })
     },
-    [showToast],
+    [],
   )
 
   return (
@@ -448,7 +571,22 @@ export function App() {
         searchQuery={searchQuery}
         activeTag={activeTag}
         showTagBar={!activeWallpaper}
+        suggestions={searchSuggestions}
         onSearchChange={handleSearchChange}
+        onSelectSuggestion={(suggestion: SearchSuggestion) => {
+          if (suggestion.kind === 'category') {
+            setSearchQuery('')
+            setActiveTag(suggestion.label)
+            setEditSelectedIds(new Set())
+            if (activeSlug) {
+              setActiveSlug(null)
+              setSlugInUrl(null)
+            }
+            window.scrollTo({ top: 0, behavior: 'instant' })
+            return
+          }
+          handleSearchChange(suggestion.label)
+        }}
         onSelectTag={handleSelectHeaderTag}
         onHomeReset={handleHomeReset}
       />
@@ -478,6 +616,9 @@ export function App() {
             onDownload={handleDownload}
             draggable={isArrangeActive}
             onReorder={handleReorder}
+            editMode={IS_LOCALHOST_DEV && isEditMode}
+            selectedIds={editSelectedIds}
+            onToggleSelect={handleToggleEditSelect}
           />
         ) : (
           <div className="flex min-h-[60vh] w-full items-center justify-center px-4">
@@ -492,11 +633,12 @@ export function App() {
         }
       />
 
-      {IS_DEV && !isLocked && !activeWallpaper && (
+      {/* Localhost-only Rearrange Mode floating toolbar (Option + Shift + R) */}
+      {IS_LOCALHOST_DEV && !isLocked && !isEditMode && !activeWallpaper && (
         <div className="fixed right-6 bottom-6 z-50 flex items-center gap-2.5">
           {searchQuery.trim().length === 0 && activeTag === 'All' && (
             <span className="hidden rounded-full border border-white/10 bg-[#141414]/90 px-3.5 py-2 text-xs text-neutral-400 backdrop-blur-md sm:inline-block">
-              Drag to arrange
+              Drag to rearrange
             </span>
           )}
           <button
@@ -510,14 +652,155 @@ export function App() {
         </div>
       )}
 
+      {/* Localhost-only Context-Aware Edit/Manage Mode floating toolbar (Option + Shift + E) */}
+      {IS_LOCALHOST_DEV && isEditMode && !activeWallpaper && (
+        <>
+          <input
+            ref={replaceInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) {
+                void handleReplaceFileChosen(file)
+              }
+            }}
+          />
+
+          <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[#121212]/95 px-3.5 py-2 text-xs text-white shadow-2xl backdrop-blur-xl">
+            <span className="px-1.5 font-medium text-neutral-300">
+              {activeTag === 'All' ? 'All' : activeTag}
+              {editSelectedIds.size > 0 ? ` · ${editSelectedIds.size} selected` : ''}
+            </span>
+
+            <span className="h-4 w-px bg-white/15" aria-hidden="true" />
+
+            {activeTag === 'All' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isMutating || editSelectedIds.size !== 1}
+                  onClick={() => replaceInputRef.current?.click()}
+                  className="h-8 cursor-pointer rounded-full border border-white/15 bg-white/[0.08] px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/[0.16] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Replace
+                </button>
+                <button
+                  type="button"
+                  disabled={isMutating || editSelectedIds.size === 0}
+                  onClick={() => setIsDeleteConfirmOpen(true)}
+                  className="h-8 cursor-pointer rounded-full border border-rose-500/35 bg-rose-500/20 px-3.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/35 disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Delete
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isMutating || editSelectedIds.size === 0}
+                  onClick={() => {
+                    void handleCategoryRemove()
+                  }}
+                  className="h-8 cursor-pointer rounded-full border border-white/15 bg-white/[0.08] px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/[0.16] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Remove
+                </button>
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() => setIsCategoryPickerOpen(true)}
+                  className="h-8 cursor-pointer rounded-full bg-white px-3.5 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Add
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              disabled={isMutating}
+              onClick={() => {
+                setIsEditMode(false)
+                setEditSelectedIds(new Set())
+              }}
+              className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium text-neutral-400 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40"
+            >
+              Done
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Localhost-only Permanent Delete Confirmation Modal (All view only) */}
+      {IS_LOCALHOST_DEV && isDeleteConfirmOpen && activeTag === 'All' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm permanent delete"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isMutating) {
+              setIsDeleteConfirmOpen(false)
+            }
+          }}
+          className="macos-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div className="macos-frosted-modal w-full max-w-[400px] overflow-hidden rounded-2xl p-5 text-white">
+            <h2 className="text-[15px] font-medium text-white">
+              Permanently delete {editSelectedIds.size}{' '}
+              {editSelectedIds.size === 1 ? 'photo' : 'photos'}?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-neutral-400">
+              This removes the selected {editSelectedIds.size === 1 ? 'wallpaper' : 'wallpapers'}{' '}
+              from All, every category/tag, local files, and Tigris storage. This cannot be undone.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => setIsDeleteConfirmOpen(false)}
+                className="h-8 cursor-pointer rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-white/[0.12] disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => {
+                  void handleConfirmDelete()
+                }}
+                className="h-8 cursor-pointer rounded-full bg-rose-500 px-4 text-xs font-medium text-white transition-colors hover:bg-rose-400 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isMutating ? 'Deleting…' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Localhost-only Internal Gallery Picker Modal (Category views only) */}
+      {IS_LOCALHOST_DEV && isCategoryPickerOpen && activeTag !== 'All' && (
+        <CategoryPickerModal
+          categoryName={activeTag}
+          allWallpapers={orderedWallpapers}
+          existingIdsInCategory={existingIdsInActiveCategory}
+          isSubmitting={isMutating}
+          onClose={() => setIsCategoryPickerOpen(false)}
+          onConfirm={(ids) => {
+            void handleCategoryAddConfirm(ids)
+          }}
+        />
+      )}
+
+      {/* Localhost-only Add New Photo Upload Modal (Option + Shift + A) */}
       {IS_LOCALHOST_DEV && isUploadModalOpen && (
         <LocalUploadModal
           onClose={() => setIsUploadModalOpen(false)}
           onUploaded={handleLocalUploaded}
         />
       )}
-
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </main>
   )
 }

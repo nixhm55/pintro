@@ -29,6 +29,9 @@ export interface WallpaperGridProps {
   eagerCount?: number
   draggable?: boolean
   onReorder?: (nextOrderIds: string[]) => void
+  editMode?: boolean
+  selectedIds?: ReadonlySet<string>
+  onToggleSelect?: (wallpaper: WallpaperItem) => void
 }
 
 interface PositionedWallpaper {
@@ -43,7 +46,10 @@ interface SwappableCardProps {
   isMenuOpen: boolean
   isDropTarget: boolean
   draggable: boolean
+  editMode: boolean
+  isSelected: boolean
   onSelect: (wallpaper: WallpaperItem) => void
+  onToggleSelect?: (wallpaper: WallpaperItem) => void
   onToggleSave: (wallpaper: WallpaperItem) => void
   onToggleMenu: (wallpaperId: string | null) => void
   onHide: (wallpaper: WallpaperItem) => void
@@ -63,7 +69,10 @@ function SwappableWallpaperItem({
   isMenuOpen,
   isDropTarget,
   draggable,
+  editMode,
+  isSelected,
   onSelect,
+  onToggleSelect,
   onToggleSave,
   onToggleMenu,
   onHide,
@@ -109,7 +118,10 @@ function SwappableWallpaperItem({
         isDragging={isDragging}
         isDropTarget={isDropTarget}
         draggable={draggable}
+        editMode={editMode}
+        isSelected={isSelected}
         onSelect={onSelect}
+        onToggleSelect={onToggleSelect}
         onToggleSave={onToggleSave}
         onToggleMenu={onToggleMenu}
         onHide={onHide}
@@ -131,6 +143,9 @@ export function WallpaperGrid({
   eagerCount = 8,
   draggable = false,
   onReorder,
+  editMode = false,
+  selectedIds,
+  onToggleSelect,
 }: WallpaperGridProps) {
   const columnCount = useColumnCount()
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -214,10 +229,13 @@ export function WallpaperGrid({
                 activeDragId && overDragId === wallpaper.id && activeDragId !== wallpaper.id,
               )}
               draggable={draggable}
+              editMode={editMode}
+              isSelected={Boolean(selectedIds?.has(wallpaper.id))}
               onSelect={(item) => {
                 setOpenMenuId(null)
                 onSelect(item)
               }}
+              onToggleSelect={onToggleSelect}
               onToggleSave={onToggleSave}
               onToggleMenu={setOpenMenuId}
               onHide={onHide}

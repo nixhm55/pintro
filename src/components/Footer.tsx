@@ -71,10 +71,6 @@ export function Footer({ showUpper = true }: FooterProps) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [activeModal])
 
-  const handleBackToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
   const modalContent = activeModal ? INFO_CONTENT[activeModal] : null
 
   return (
@@ -132,20 +128,23 @@ export function Footer({ showUpper = true }: FooterProps) {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center md:justify-self-center">
-              <span>4K PNG Archive</span>
+              <span>4K Archive</span>
               <span aria-hidden="true" className="text-white/20">
                 ·
               </span>
               <span>Curated by nixhm</span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleBackToTop}
-              className="cursor-pointer text-[12px] text-white/40 transition-colors duration-200 hover:text-white/90 md:justify-self-end"
+            <a
+              href="mailto:nixhm@pintro.art"
+              className="inline-flex cursor-pointer items-center justify-center gap-x-2 text-[12px] text-white/40 transition-colors duration-200 hover:text-white/90 md:justify-self-end"
             >
-              Back to top ↑
-            </button>
+              <span>Contact</span>
+              <span aria-hidden="true" className="text-white/20">
+                ·
+              </span>
+              <span>nixhm@pintro.art</span>
+            </a>
           </div>
         </div>
       </footer>
