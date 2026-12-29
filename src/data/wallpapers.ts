@@ -3202,7 +3202,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "fileSizeLabel": "4.5 MB",
     "format": "PNG",
     "tags": [
-      "art",
       "nature",
       "minimal",
       "dark fantasy",
@@ -3277,7 +3276,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "fileSizeLabel": "6.4 MB",
     "format": "PNG",
     "tags": [
-      "art",
       "fine art",
       "monochrome",
       "space",
@@ -3613,7 +3611,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "format": "PNG",
     "tags": [
       "surreal",
-      "art",
       "nature",
       "dreamcore",
       "wolf",
@@ -3695,7 +3692,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "tags": [
       "minimal",
       "surreal",
-      "art",
       "fine art",
       "silhouette",
       "lone figure",
@@ -3855,7 +3851,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "fileSizeLabel": "9.1 MB",
     "format": "PNG",
     "tags": [
-      "art",
       "luxury",
       "nature",
       "surreal",
@@ -4016,7 +4011,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "fileSizeLabel": "8.2 MB",
     "format": "PNG",
     "tags": [
-      "art",
       "fine art",
       "nature",
       "surreal",
@@ -4101,7 +4095,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "format": "PNG",
     "tags": [
       "cars",
-      "art",
       "motion",
       "nature",
       "ferrari",
@@ -4183,7 +4176,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "fileSizeLabel": "6.5 MB",
     "format": "PNG",
     "tags": [
-      "art",
       "fine art",
       "ancient",
       "motion",
@@ -4349,7 +4341,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
     "tags": [
       "luxury",
       "nature",
-      "art",
       "minimal",
       "snow leopard",
       "leopard",
@@ -4435,7 +4426,6 @@ const RAW_WALLPAPERS: readonly WallpaperItem[] = [
       "retro",
       "portraits",
       "cinema",
-      "art",
       "woman",
       "girl",
       "female",
